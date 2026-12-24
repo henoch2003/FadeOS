@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { getServerSession } from '@/lib/auth';
+import { verifySuperAdmin } from '@/lib/superadmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,9 @@ const MAX_INLINE_BYTES = 900 * 1024; // 900KB si aún no activaron Vercel Blob
 
 export async function POST(req: Request) {
   const session = getServerSession();
-  if (!session) {
+  const isSuper = req.headers.get('x-superadmin-key') ? verifySuperAdmin(req).ok : false;
+
+  if (!session && !isSuper) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
 
@@ -27,9 +30,10 @@ export async function POST(req: Request) {
     }
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'img.jpg';
+    const folder = session ? session.tenantId : 'platform';
 
     if (process.env.BLOB_READ_WRITE_TOKEN) {
-      const blob = await put(`fadeos/${session.tenantId}/${Date.now()}-${safeName}`, file, {
+      const blob = await put(`fadeos/${folder}/${Date.now()}-${safeName}`, file, {
         access: 'public',
       });
       return NextResponse.json({ ok: true, url: blob.url, storage: 'vercel-blob' });

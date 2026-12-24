@@ -168,6 +168,24 @@ export async function ensureDbReady() {
     await sql`ALTER TABLE services ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
     await sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
     await sql`ALTER TABLE barbers ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS seo_title TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS seo_description TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS og_image_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+    await sql`CREATE TABLE IF NOT EXISTS platform_settings (
+      id TEXT PRIMARY KEY DEFAULT 'main',
+      site_name TEXT NOT NULL DEFAULT 'FadeOS',
+      seo_title TEXT NOT NULL DEFAULT 'FadeOS — Sistema Profesional para Barberías',
+      seo_description TEXT NOT NULL DEFAULT 'Gestiona tu barbería con reservas online animadas, catálogo de cortes con fotos, tienda online, equipo, facturación PDF y Agente IA.',
+      logo_url TEXT NOT NULL DEFAULT '',
+      og_image_url TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`
+      INSERT INTO platform_settings (id)
+      VALUES ('main')
+      ON CONFLICT (id) DO NOTHING
+    `;
 
     // Seed initial demo tenant if database is empty
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;

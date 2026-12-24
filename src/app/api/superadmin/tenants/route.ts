@@ -1,31 +1,10 @@
-import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import { normalizeModules } from '@/lib/modules';
+import { verifySuperAdmin } from '@/lib/superadmin';
 
 export const dynamic = 'force-dynamic';
-
-function verifySuperAdmin(req: Request): { ok: true } | { ok: false; status: number; error: string } {
-  const expected = process.env.SUPERADMIN_KEY?.trim();
-  if (!expected || expected.length < 8) {
-    return {
-      ok: false,
-      status: 503,
-      error: 'Configura la variable SUPERADMIN_KEY (mín. 8 caracteres) en Vercel.',
-    };
-  }
-  const provided = req.headers.get('x-superadmin-key')?.trim() || '';
-  if (!provided) {
-    return { ok: false, status: 401, error: 'Clave maestra requerida.' };
-  }
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return { ok: false, status: 401, error: 'Clave maestra incorrecta.' };
-  }
-  return { ok: true };
-}
 
 export async function GET(req: Request) {
   const auth = verifySuperAdmin(req);
@@ -43,6 +22,13 @@ export async function GET(req: Request) {
         t.plan,
         t.is_active,
         t.modules_json,
+        t.tagline,
+        t.logo_url,
+        t.banner_url,
+        t.whatsapp_phone,
+        t.seo_title,
+        t.seo_description,
+        t.og_image_url,
         t.created_at,
         u.name AS owner_name,
         u.email AS owner_email
@@ -54,6 +40,13 @@ export async function GET(req: Request) {
       ok: true,
       tenants: rows.map((r) => ({
         ...r,
+        tagline: r.tagline || 'Estilo, precisión y ritual de barbería',
+        logo_url: r.logo_url || '',
+        banner_url: r.banner_url || '',
+        whatsapp_phone: r.whatsapp_phone || '',
+        seo_title: r.seo_title || '',
+        seo_description: r.seo_description || '',
+        og_image_url: r.og_image_url || '',
         modules: normalizeModules(r.modules_json),
       })),
     });
@@ -79,6 +72,12 @@ export async function POST(req: Request) {
     const email = String(body?.email || '').trim().toLowerCase();
     const password = String(body?.password || '');
     const modules = normalizeModules(body?.modules);
+    const tagline = String(body?.tagline || 'Estilo, precisión y ritual de barbería').trim().slice(0, 140);
+    const logoUrl = String(body?.logoUrl || '').trim();
+    const ogImageUrl = String(body?.ogImageUrl || '').trim();
+    const seoTitle = String(body?.seoTitle || '').trim().slice(0, 120);
+    const seoDescription = String(body?.seoDescription || '').trim().slice(0, 260);
+    const whatsappPhone = String(body?.whatsappPhone || '').trim().slice(0, 30);
 
     if (!shopName || !ownerName || !email || password.length < 6) {
       return NextResponse.json(
@@ -108,8 +107,14 @@ export async function POST(req: Request) {
     const userId = `u-${Date.now()}`;
 
     await sql`
-      INSERT INTO tenants (id, slug, name, city, plan, is_active, modules_json)
-      VALUES (${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE, ${JSON.stringify(modules)}::jsonb)
+      INSERT INTO tenants (
+        id, slug, name, city, plan, is_active, modules_json,
+        tagline, logo_url, banner_url, whatsapp_phone, seo_title, seo_description, og_image_url, updated_at
+      )
+      VALUES (
+        ${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE, ${JSON.stringify(modules)}::jsonb,
+        ${tagline}, ${logoUrl}, ${ogImageUrl}, ${whatsappPhone}, ${seoTitle}, ${seoDescription}, ${ogImageUrl}, NOW()
+      )
     `;
     await sql`
       INSERT INTO users (id, tenant_id, name, email, password_hash, role)
@@ -120,7 +125,7 @@ export async function POST(req: Request) {
       VALUES (
         ${tenantId},
         ${shopName},
-        'Barbería profesional gestionada con FadeOS.',
+        ${seoDescription || 'Barbería profesional gestionada con FadeOS.'},
         ${city},
         '09:00',
         '20:00',
@@ -140,6 +145,12 @@ export async function POST(req: Request) {
           plan,
           is_active: true,
           modules,
+          tagline,
+          logo_url: logoUrl,
+          og_image_url: ogImageUrl,
+          seo_title: seoTitle,
+          seo_description: seoDescription,
+          whatsapp_phone: whatsappPhone,
           owner_name: ownerName,
           owner_email: email,
         },
@@ -169,14 +180,36 @@ export async function PATCH(req: Request) {
 
     const sql = await ensureDbReady();
     if (typeof body?.is_active === 'boolean') {
-      await sql`UPDATE tenants SET is_active = ${body.is_active} WHERE id = ${id}`;
+      await sql`UPDATE tenants SET is_active = ${body.is_active}, updated_at = NOW() WHERE id = ${id}`;
     }
     if (typeof body?.plan === 'string' && ['BASICO', 'PRO', 'ENTERPRISE'].includes(body.plan.toUpperCase())) {
-      await sql`UPDATE tenants SET plan = ${body.plan.toUpperCase()} WHERE id = ${id}`;
+      await sql`UPDATE tenants SET plan = ${body.plan.toUpperCase()}, updated_at = NOW() WHERE id = ${id}`;
     }
     if (body?.modules && typeof body.modules === 'object') {
       const clean = normalizeModules(body.modules);
-      await sql`UPDATE tenants SET modules_json = ${JSON.stringify(clean)}::jsonb WHERE id = ${id}`;
+      await sql`UPDATE tenants SET modules_json = ${JSON.stringify(clean)}::jsonb, updated_at = NOW() WHERE id = ${id}`;
+    }
+    if (body?.profile && typeof body.profile === 'object') {
+      const p = body.profile;
+      const tagline = String(p.tagline ?? '').trim().slice(0, 140);
+      const logoUrl = String(p.logoUrl ?? '').trim();
+      const ogImageUrl = String(p.ogImageUrl ?? '').trim();
+      const whatsappPhone = String(p.whatsappPhone ?? '').trim().slice(0, 30);
+      const seoTitle = String(p.seoTitle ?? '').trim().slice(0, 120);
+      const seoDescription = String(p.seoDescription ?? '').trim().slice(0, 260);
+      await sql`
+        UPDATE tenants
+        SET
+          tagline = ${tagline || 'Estilo, precisión y ritual de barbería'},
+          logo_url = ${logoUrl},
+          banner_url = ${ogImageUrl},
+          og_image_url = ${ogImageUrl},
+          whatsapp_phone = ${whatsappPhone},
+          seo_title = ${seoTitle},
+          seo_description = ${seoDescription},
+          updated_at = NOW()
+        WHERE id = ${id}
+      `;
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

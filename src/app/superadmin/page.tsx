@@ -13,6 +13,11 @@ import {
   LogOut,
   RefreshCw,
   Sliders,
+  Image as ImageIcon,
+  Upload,
+  Globe,
+  X,
+  Pencil,
 } from 'lucide-react';
 import {
   BASIC_MODULES,
@@ -29,9 +34,23 @@ interface TenantRow {
   plan: string;
   is_active: boolean;
   modules: TenantModules;
+  tagline: string;
+  logo_url: string;
+  og_image_url: string;
+  whatsapp_phone: string;
+  seo_title: string;
+  seo_description: string;
   created_at: string;
   owner_name: string | null;
   owner_email: string | null;
+}
+
+interface PlatformSeo {
+  siteName: string;
+  seoTitle: string;
+  seoDescription: string;
+  logoUrl: string;
+  ogImageUrl: string;
 }
 
 export default function SuperAdminPage() {
@@ -39,8 +58,23 @@ export default function SuperAdminPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [tenants, setTenants] = useState<TenantRow[]>([]);
 
+  // Main system (FadeOS) branding & SEO
+  const [platform, setPlatform] = useState<PlatformSeo>({
+    siteName: 'FadeOS',
+    seoTitle: 'FadeOS — Sistema Profesional para Barberías',
+    seoDescription:
+      'Gestiona tu barbería con reservas online animadas, catálogo de cortes con fotos, tienda online, equipo, facturación PDF y Agente IA.',
+    logoUrl: '',
+    ogImageUrl: '',
+  });
+  const [showPlatformSeo, setShowPlatformSeo] = useState(false);
+  const [savingPlatform, setSavingPlatform] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
+
+  // Create new tenant form
   const [shopName, setShopName] = useState('');
   const [city, setCity] = useState('Lima, Perú');
   const [plan, setPlan] = useState<'BASICO' | 'PRO' | 'ENTERPRISE'>('PRO');
@@ -58,20 +92,37 @@ export default function SuperAdminPage() {
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  async function loadTenants(keyToUse: string) {
+  // Edit tenant profile & SEO modal
+  const [editingTenant, setEditingTenant] = useState<TenantRow | null>(null);
+  const [editForm, setEditForm] = useState({
+    tagline: '',
+    logoUrl: '',
+    ogImageUrl: '',
+    whatsappPhone: '',
+    seoTitle: '',
+    seoDescription: '',
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  async function loadAll(keyToUse: string) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/superadmin/tenants', {
-        headers: { 'x-superadmin-key': keyToUse },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'No autorizado.');
+      const [tRes, pRes] = await Promise.all([
+        fetch('/api/superadmin/tenants', { headers: { 'x-superadmin-key': keyToUse } }),
+        fetch('/api/superadmin/platform', { headers: { 'x-superadmin-key': keyToUse } }),
+      ]);
+      const tData = await tRes.json();
+      if (!tRes.ok) {
+        setError(tData.error || 'No autorizado.');
         setUnlocked(false);
         return;
       }
-      setTenants(data.tenants || []);
+      setTenants(tData.tenants || []);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        if (pData.platform) setPlatform(pData.platform);
+      }
       setUnlocked(true);
     } catch {
       setError('Error de conexión con el servidor.');
@@ -83,7 +134,106 @@ export default function SuperAdminPage() {
   async function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
     if (!adminKey.trim()) return;
-    await loadTenants(adminKey.trim());
+    await loadAll(adminKey.trim());
+  }
+
+  async function uploadImage(file: File, fieldKey: string, onDone: (url: string) => void) {
+    setUploadingField(fieldKey);
+    setError('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'x-superadmin-key': adminKey.trim() },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo subir la imagen.');
+        return;
+      }
+      onDone(data.url);
+    } catch {
+      setError('Error de red al subir la imagen.');
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function handleSavePlatform(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingPlatform(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/platform', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-superadmin-key': adminKey.trim(),
+        },
+        body: JSON.stringify(platform),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo guardar la configuración.');
+        return;
+      }
+      if (data.platform) setPlatform(data.platform);
+      setNotice('✅ Foto de perfil, descripción e imagen del link de tu sistema actualizadas.');
+    } catch {
+      setError('Error de conexión al guardar.');
+    } finally {
+      setSavingPlatform(false);
+    }
+  }
+
+  function openEditModal(t: TenantRow) {
+    setEditingTenant(t);
+    setEditForm({
+      tagline: t.tagline || 'Estilo, precisión y ritual de barbería',
+      logoUrl: t.logo_url || '',
+      ogImageUrl: t.og_image_url || '',
+      whatsappPhone: t.whatsapp_phone || '',
+      seoTitle: t.seo_title || `${t.name} — Reservas, Catálogo y Tienda`,
+      seoDescription:
+        t.seo_description ||
+        `${t.tagline || 'Estilo, precisión y ritual de barbería'}${t.city ? ` · ${t.city}` : ''}. Reserva tu turno online.`,
+    });
+  }
+
+  async function handleSaveTenantProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingTenant) return;
+    setSavingEdit(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/tenants', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-superadmin-key': adminKey.trim(),
+        },
+        body: JSON.stringify({
+          id: editingTenant.id,
+          profile: editForm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo guardar el perfil de la barbería.');
+        return;
+      }
+      setEditingTenant(null);
+      setNotice(`✅ Foto de perfil y vista previa del link de "${editingTenant.name}" actualizadas.`);
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al guardar el perfil.');
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   function applyPlanPreset(nextPlan: 'BASICO' | 'PRO' | 'ENTERPRISE') {
@@ -121,7 +271,7 @@ export default function SuperAdminPage() {
       setOwnerName('');
       setEmail('');
       setPassword('');
-      await loadTenants(adminKey.trim());
+      await loadAll(adminKey.trim());
     } catch {
       setError('Error de conexión al crear la barbería.');
     } finally {
@@ -141,7 +291,7 @@ export default function SuperAdminPage() {
         body: JSON.stringify({ id: t.id, is_active: !t.is_active }),
       });
       if (res.ok) {
-        await loadTenants(adminKey.trim());
+        await loadAll(adminKey.trim());
       }
     } catch {
       setError('No se pudo cambiar el estado.');
@@ -164,10 +314,10 @@ export default function SuperAdminPage() {
         body: JSON.stringify({ id: t.id, modules: updated }),
       });
       if (!res.ok) {
-        await loadTenants(adminKey.trim());
+        await loadAll(adminKey.trim());
       }
     } catch {
-      await loadTenants(adminKey.trim());
+      await loadAll(adminKey.trim());
     } finally {
       setSavingId(null);
     }
@@ -176,7 +326,7 @@ export default function SuperAdminPage() {
   function copyCredentials() {
     if (!createdBanner) return;
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const msg = `💈 ¡Bienvenido a FadeOS!\n\nBarbería: ${createdBanner.shopName}\nPanel Admin: ${origin}\nUsuario: ${createdBanner.email}\nContraseña: ${createdBanner.password}\nTu perfil comercial y reservas: ${createdBanner.publicUrl}`;
+    const msg = `💈 ¡Bienvenido a ${platform.siteName || 'FadeOS'}!\n\nBarbería: ${createdBanner.shopName}\nPanel Admin: ${origin}\nUsuario: ${createdBanner.email}\nContraseña: ${createdBanner.password}\nTu perfil comercial y reservas: ${createdBanner.publicUrl}`;
     navigator.clipboard.writeText(msg);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -192,7 +342,7 @@ export default function SuperAdminPage() {
             </div>
             <h1 className="mt-4 text-2xl font-bold text-white">Panel Super-Admin</h1>
             <p className="mt-1 text-sm text-zinc-400">
-              Control central de barberías, accesos y módulos habilitados
+              Control central de barberías, perfiles, SEO de links y módulos
             </p>
           </div>
 
@@ -232,25 +382,50 @@ export default function SuperAdminPage() {
     );
   }
 
+  const originHost = typeof window !== 'undefined' ? window.location.host : 'fadeos.vercel.app';
+
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 p-5 md:p-10">
-      <div className="mx-auto max-w-7xl space-y-8">
+      <div className="mx-auto max-w-7xl space-y-7">
+        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#27272A] pb-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
+            {platform.logoUrl ? (
+              <img
+                src={platform.logoUrl}
+                alt={platform.siteName}
+                className="h-11 w-11 rounded-xl object-cover border border-yellow-500/50"
+              />
+            ) : (
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+            )}
             <div>
-              <h1 className="text-xl font-bold text-white">Super-Admin · Control de Barberías y Módulos</h1>
+              <h1 className="text-xl font-bold text-white">
+                Super-Admin · {platform.siteName || 'FadeOS'}
+              </h1>
               <p className="text-xs text-zinc-400">
-                Crea cuentas administradoras y elige exactamente qué módulos tiene activos cada cliente.
+                Controla barberías, módulos, foto de perfil y vista previa de cada link en WhatsApp/SEO.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => loadTenants(adminKey)}
+              onClick={() => setShowPlatformSeo((v) => !v)}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer transition-colors ${
+                showPlatformSeo
+                  ? 'border-yellow-500 bg-yellow-500/15 text-yellow-300'
+                  : 'border-[#27272A] bg-[#18181B] text-zinc-200 hover:border-yellow-500/50'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5 text-yellow-400" />
+              Foto y SEO de Mi Sistema
+            </button>
+            <button
+              type="button"
+              onClick={() => loadAll(adminKey)}
               className="flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-800 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Actualizar
@@ -272,6 +447,164 @@ export default function SuperAdminPage() {
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
             {error}
           </div>
+        )}
+        {notice && (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+            {notice}
+          </div>
+        )}
+
+        {/* Main Platform Branding & Link Preview SEO */}
+        {showPlatformSeo && (
+          <form
+            onSubmit={handleSavePlatform}
+            className="rounded-2xl border border-yellow-500/30 bg-[#18181B] p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="h-5 w-5 text-yellow-400" />
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Identidad y Vista Previa del Link — Mi Sistema Principal ({originHost})
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    Define la foto de perfil, título, descripción e imagen que aparece cuando compartes tu link principal por WhatsApp o redes.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlatformSeo(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Nombre de tu sistema</label>
+                    <input
+                      value={platform.siteName}
+                      onChange={(e) => setPlatform({ ...platform, siteName: e.target.value })}
+                      placeholder="FadeOS"
+                      className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Título del link (SEO / WhatsApp)</label>
+                    <input
+                      value={platform.seoTitle}
+                      onChange={(e) => setPlatform({ ...platform, seoTitle: e.target.value })}
+                      placeholder="FadeOS — Sistema Profesional para Barberías"
+                      className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Descripción del link (SEO / WhatsApp)</label>
+                  <textarea
+                    rows={2}
+                    value={platform.seoDescription}
+                    onChange={(e) => setPlatform({ ...platform, seoDescription: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-zinc-400">Foto de perfil / Favicon (cuadrada)</label>
+                    <div className="flex gap-2">
+                      <input
+                        value={platform.logoUrl}
+                        onChange={(e) => setPlatform({ ...platform, logoUrl: e.target.value })}
+                        placeholder="https://... o sube archivo"
+                        className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                      />
+                      <label className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingField === 'plat-logo' ? '...' : 'Subir'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadImage(f, 'plat-logo', (url) => setPlatform((p) => ({ ...p, logoUrl: url })));
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-zinc-400">Imagen del link (WhatsApp / OG 1200×630)</label>
+                    <div className="flex gap-2">
+                      <input
+                        value={platform.ogImageUrl}
+                        onChange={(e) => setPlatform({ ...platform, ogImageUrl: e.target.value })}
+                        placeholder="https://... o sube archivo"
+                        className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                      />
+                      <label className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingField === 'plat-og' ? '...' : 'Subir'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadImage(f, 'plat-og', (url) => setPlatform((p) => ({ ...p, ogImageUrl: url })));
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingPlatform}
+                  className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-5 py-2.5 text-xs font-semibold text-zinc-950 cursor-pointer"
+                >
+                  {savingPlatform ? 'Guardando...' : 'Guardar Identidad y SEO de Mi Sistema'}
+                </button>
+              </div>
+
+              {/* Live WhatsApp Link Preview */}
+              <div className="lg:col-span-5">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Vista previa al compartir en WhatsApp
+                </p>
+                <div className="rounded-xl border border-emerald-500/25 bg-[#0e1b16] p-3">
+                  <div className="overflow-hidden rounded-lg border border-[#27272A] bg-[#121215]">
+                    {platform.ogImageUrl || platform.logoUrl ? (
+                      <img
+                        src={platform.ogImageUrl || platform.logoUrl}
+                        alt="Vista previa"
+                        className="h-36 w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-36 w-full items-center justify-center bg-gradient-to-br from-zinc-900 to-zinc-950 text-xs text-yellow-400/80">
+                        Tarjeta automática Negro &amp; Oro ({platform.siteName || 'FadeOS'})
+                      </div>
+                    )}
+                    <div className="p-3 space-y-1">
+                      <p className="text-[11px] text-zinc-400">{originHost}</p>
+                      <p className="text-sm font-semibold text-white line-clamp-1">
+                        {platform.seoTitle || 'FadeOS — Sistema Profesional para Barberías'}
+                      </p>
+                      <p className="text-xs text-zinc-400 line-clamp-2">{platform.seoDescription}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </form>
         )}
 
         {createdBanner && (
@@ -298,6 +631,7 @@ export default function SuperAdminPage() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-12">
+          {/* Create Tenant Form */}
           <form
             onSubmit={handleCreateTenant}
             className="lg:col-span-4 rounded-2xl border border-[#27272A] bg-[#18181B] p-6 space-y-4 h-fit"
@@ -412,15 +746,18 @@ export default function SuperAdminPage() {
             </button>
           </form>
 
+          {/* Registered Tenants */}
           <div className="lg:col-span-8 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Building2 className="h-5 w-5 text-yellow-400" />
                 <h2 className="text-base font-semibold text-white">
                   Barberías Registradas ({tenants.length})
                 </h2>
               </div>
-              <span className="text-xs text-zinc-400">Haz clic en cualquier módulo para activarlo o desactivarlo al instante</span>
+              <span className="text-xs text-zinc-400">
+                Edita foto/SEO del link o activa y desactiva módulos al instante
+              </span>
             </div>
 
             {tenants.map((t) => (
@@ -429,50 +766,73 @@ export default function SuperAdminPage() {
                 className="rounded-2xl border border-[#27272A] bg-[#18181B] p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <h3 className="text-base font-bold text-white">{t.name}</h3>
-                      <span className="rounded-md bg-yellow-500/15 px-2 py-0.5 text-[11px] font-semibold text-yellow-400">
-                        {t.plan}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                          t.is_active
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-red-500/15 text-red-400'
-                        }`}
+                  <div className="flex items-start gap-3.5">
+                    {t.logo_url ? (
+                      <img
+                        src={t.logo_url}
+                        alt={t.name}
+                        className="h-12 w-12 shrink-0 rounded-full object-cover border-2 border-yellow-500/50"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-yellow-500/40 bg-yellow-500/10 text-sm font-bold text-yellow-300">
+                        {t.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h3 className="text-base font-bold text-white">{t.name}</h3>
+                        <span className="rounded-md bg-yellow-500/15 px-2 py-0.5 text-[11px] font-semibold text-yellow-400">
+                          {t.plan}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            t.is_active
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : 'bg-red-500/15 text-red-400'
+                          }`}
+                        >
+                          {t.is_active ? 'Activa' : 'Suspendida'}
+                        </span>
+                        {savingId === t.id && (
+                          <span className="text-[11px] text-zinc-400">Guardando...</span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-400">
+                        Admin: <span className="text-zinc-200">{t.owner_name || '—'}</span> ({t.owner_email || 'Sin usuario'}) · {t.city}
+                      </p>
+                      <a
+                        href={`/b/${t.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-yellow-400 hover:underline"
                       >
-                        {t.is_active ? 'Activa' : 'Suspendida'}
-                      </span>
-                      {savingId === t.id && (
-                        <span className="text-[11px] text-zinc-400">Guardando...</span>
-                      )}
+                        Abrir link público: /b/{t.slug} <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">
-                      Admin: <span className="text-zinc-200">{t.owner_name || '—'}</span> ({t.owner_email || 'Sin usuario'}) · {t.city}
-                    </p>
-                    <a
-                      href={`/b/${t.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-yellow-400 hover:underline"
-                    >
-                      Abrir perfil comercial y reservas: /b/{t.slug} <ExternalLink className="h-3 w-3" />
-                    </a>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleTenantStatus(t)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      t.is_active
-                        ? 'border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20'
-                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                    }`}
-                  >
-                    <Power className="h-3.5 w-3.5" />
-                    {t.is_active ? 'Suspender cuenta' : 'Reactivar cuenta'}
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(t)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-1.5 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Foto y SEO del link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleTenantStatus(t)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                        t.is_active
+                          ? 'border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      <Power className="h-3.5 w-3.5" />
+                      {t.is_active ? 'Suspender' : 'Reactivar'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="border-t border-[#27272A] pt-3">
@@ -511,6 +871,177 @@ export default function SuperAdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal: Edit Tenant Profile Photo & SEO Link Preview */}
+      {editingTenant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleSaveTenantProfile}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#27272A] bg-[#18181B] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#27272A] pb-3">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-5 w-5 text-yellow-400" />
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    Foto de Perfil y SEO del Link — {editingTenant.name}
+                  </h3>
+                  <p className="text-xs text-zinc-400">/b/{editingTenant.slug}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTenant(null)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs text-zinc-300">Foto de perfil / Logo de la barbería</label>
+                <div className="flex gap-2">
+                  <input
+                    value={editForm.logoUrl}
+                    onChange={(e) => setEditForm({ ...editForm, logoUrl: e.target.value })}
+                    placeholder="https://... o sube foto"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                  <label className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingField === 't-logo' ? '...' : 'Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadImage(f, 't-logo', (url) => setEditForm((prev) => ({ ...prev, logoUrl: url })));
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-zinc-300">Imagen del link (WhatsApp / Portada)</label>
+                <div className="flex gap-2">
+                  <input
+                    value={editForm.ogImageUrl}
+                    onChange={(e) => setEditForm({ ...editForm, ogImageUrl: e.target.value })}
+                    placeholder="https://... o sube foto"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                  <label className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingField === 't-og' ? '...' : 'Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) uploadImage(f, 't-og', (url) => setEditForm((prev) => ({ ...prev, ogImageUrl: url })));
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">Frase en el perfil comercial</label>
+                <input
+                  value={editForm.tagline}
+                  onChange={(e) => setEditForm({ ...editForm, tagline: e.target.value })}
+                  placeholder="Estilo, precisión y ritual de barbería"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">WhatsApp de reservas (con código país)</label>
+                <input
+                  value={editForm.whatsappPhone}
+                  onChange={(e) => setEditForm({ ...editForm, whatsappPhone: e.target.value })}
+                  placeholder="51987654321"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-300">Título del link (SEO / WhatsApp)</label>
+              <input
+                value={editForm.seoTitle}
+                onChange={(e) => setEditForm({ ...editForm, seoTitle: e.target.value })}
+                placeholder={`${editingTenant.name} — Reservas, Catálogo y Tienda`}
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-300">Descripción que acompaña el link</label>
+              <textarea
+                rows={2}
+                value={editForm.seoDescription}
+                onChange={(e) => setEditForm({ ...editForm, seoDescription: e.target.value })}
+                placeholder="Reserva tu corte degradado, perfilado de barba y productos premium online."
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Live WhatsApp Preview */}
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Vista previa al enviar /b/{editingTenant.slug} por WhatsApp
+              </p>
+              <div className="rounded-xl border border-emerald-500/25 bg-[#0e1b16] p-3">
+                <div className="overflow-hidden rounded-lg border border-[#27272A] bg-[#121215]">
+                  {editForm.ogImageUrl || editForm.logoUrl ? (
+                    <img
+                      src={editForm.ogImageUrl || editForm.logoUrl}
+                      alt="Vista previa link"
+                      className="h-36 w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-36 w-full items-center justify-center bg-gradient-to-br from-zinc-900 to-zinc-950 text-xs text-yellow-400/80">
+                      Tarjeta automática Negro &amp; Oro ({editingTenant.name})
+                    </div>
+                  )}
+                  <div className="p-3 space-y-1">
+                    <p className="text-[11px] text-zinc-400">
+                      {originHost}/b/{editingTenant.slug}
+                    </p>
+                    <p className="text-sm font-semibold text-white line-clamp-1">
+                      {editForm.seoTitle || editingTenant.name}
+                    </p>
+                    <p className="text-xs text-zinc-400 line-clamp-2">{editForm.seoDescription}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingTenant(null)}
+                className="rounded-lg border border-[#27272A] bg-[#121215] px-4 py-2 text-xs text-zinc-300 hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-5 py-2 text-xs font-semibold text-zinc-950 cursor-pointer"
+              >
+                {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
