@@ -1,3 +1,4 @@
+import React from 'react';
 import { ImageResponse } from 'next/og';
 import { getPlatformSettings, getTenantSeo } from '@/lib/seo';
 
@@ -59,79 +60,92 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
 
   const size = kind === 'logo' ? { width: 512, height: 512 } : { width: 1200, height: 630 };
 
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
+  const card = React.createElement(
+    'div',
+    {
+      style: {
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        padding: kind === 'logo' ? '48px' : '64px 72px',
+        background: 'linear-gradient(135deg, #070709 0%, #14120c 55%, #09090b 100%)',
+        color: '#f7f5f0',
+        fontFamily: 'sans-serif',
+        border: '6px solid #d9aa4f',
+      },
+    },
+    React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          alignItems: 'center',
+          gap: '14px',
+          fontSize: kind === 'logo' ? 22 : 24,
+          letterSpacing: '0.18em',
+          color: '#f2c96b',
+          fontWeight: 700,
+        },
+      },
+      React.createElement('span', null, '✂'),
+      React.createElement('span', null, badge)
+    ),
+    React.createElement(
+      'div',
+      {
+        style: {
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between',
-          padding: kind === 'logo' ? '48px' : '64px 72px',
-          background: 'linear-gradient(135deg, #070709 0%, #14120c 55%, #09090b 100%)',
-          color: '#f7f5f0',
-          fontFamily: 'sans-serif',
-          border: '6px solid #d9aa4f',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '14px',
-            fontSize: kind === 'logo' ? 22 : 24,
-            letterSpacing: '0.18em',
-            color: '#f2c96b',
-            fontWeight: 700,
-          }}
-        >
-          <span>✂</span>
-          <span>{badge}</span>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          <div
-            style={{
-              fontSize: kind === 'logo' ? 68 : 74,
-              fontWeight: 900,
-              lineHeight: 1.05,
-              color: '#ffffff',
-            }}
-          >
-            {title.slice(0, 46)}
-          </div>
-          {kind !== 'logo' && (
-            <div
-              style={{
+          gap: '18px',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          style: {
+            fontSize: kind === 'logo' ? 68 : 74,
+            fontWeight: 900,
+            lineHeight: 1.05,
+            color: '#ffffff',
+          },
+        },
+        title.slice(0, 46)
+      ),
+      kind !== 'logo'
+        ? React.createElement(
+            'div',
+            {
+              style: {
                 fontSize: 30,
                 lineHeight: 1.35,
                 color: '#d4d4d8',
                 maxWidth: '940px',
-              }}
-            >
-              {subtitle.slice(0, 150)}
-            </div>
-          )}
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderTop: '1px solid rgba(217,170,79,0.35)',
-            paddingTop: '24px',
-            fontSize: 22,
-            color: '#eab308',
-            fontWeight: 600,
-          }}
-        >
-          <span>Reservas · Catálogo · Tienda</span>
-          <span>FadeOS</span>
-        </div>
-      </div>
+              },
+            },
+            subtitle.slice(0, 150)
+          )
+        : null
     ),
-    size
+    React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderTop: '1px solid rgba(217,170,79,0.35)',
+          paddingTop: '24px',
+          fontSize: 22,
+          color: '#eab308',
+          fontWeight: 600,
+        },
+      },
+      React.createElement('span', null, 'Reservas · Catálogo · Tienda'),
+      React.createElement('span', null, 'FadeOS')
+    )
   );
+
+  return new ImageResponse(card, size);
 }
