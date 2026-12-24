@@ -35,17 +35,21 @@ export async function POST(req: Request) {
     }
 
     const id = String(body.id || `p-${Date.now()}`);
+    const imageUrl = String(body.imageUrl || '').trim();
     if (hasDatabase()) {
       const sql = await ensureDbReady();
       await sql`
-        INSERT INTO products (id, tenant_id, name, category, price, stock, description, active, tag)
-        VALUES (${id}, ${tenantId}, ${String(body.name || 'Producto')}, ${String(body.category || 'Cabello')}, ${Number(body.price) || 0}, ${Math.max(0, Math.trunc(Number(body.stock) || 0))}, ${String(body.description || '')}, ${body.active !== false}, ${String(body.tag || '')})
+        INSERT INTO products (id, tenant_id, name, category, price, stock, description, active, tag, image_url)
+        VALUES (${id}, ${tenantId}, ${String(body.name || 'Producto')}, ${String(body.category || 'Cabello')}, ${Number(body.price) || 0}, ${Math.max(0, Math.trunc(Number(body.stock) || 0))}, ${String(body.description || '')}, ${body.active !== false}, ${String(body.tag || '')}, ${imageUrl})
         ON CONFLICT (id) DO UPDATE SET
           name = EXCLUDED.name,
           category = EXCLUDED.category,
           price = EXCLUDED.price,
           stock = EXCLUDED.stock,
-          active = EXCLUDED.active
+          description = EXCLUDED.description,
+          active = EXCLUDED.active,
+          tag = EXCLUDED.tag,
+          image_url = EXCLUDED.image_url
       `;
     }
     return NextResponse.json({ ok: true, id });

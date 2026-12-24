@@ -159,6 +159,16 @@ export async function ensureDbReady() {
       active BOOLEAN NOT NULL DEFAULT TRUE
     )`;
 
+    // Idempotent column upgrades for existing Neon databases (modules + images)
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS modules_json JSONB NOT NULL DEFAULT '{"perfilComercial":true,"reservas":true,"catalogo":true,"tienda":true,"equipo":true,"facturacion":true,"clientes":true,"agenteIa":true,"marketing":true}'::jsonb`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS tagline TEXT NOT NULL DEFAULT 'Estilo, precisión y ritual de barbería'`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS banner_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE services ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE barbers ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
+
     // Seed initial demo tenant if database is empty
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;
     if (existingTenants.length === 0) {

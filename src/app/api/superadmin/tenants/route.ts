@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
+import { normalizeModules } from '@/lib/modules';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +42,7 @@ export async function GET(req: Request) {
         t.city,
         t.plan,
         t.is_active,
+        t.modules_json,
         t.created_at,
         u.name AS owner_name,
         u.email AS owner_email
@@ -48,7 +50,13 @@ export async function GET(req: Request) {
       LEFT JOIN users u ON u.tenant_id = t.id AND u.role = 'owner'
       ORDER BY t.created_at DESC
     `;
-    return NextResponse.json({ ok: true, tenants: rows });
+    return NextResponse.json({
+      ok: true,
+      tenants: rows.map((r) => ({
+        ...r,
+        modules: normalizeModules(r.modules_json),
+      })),
+    });
   } catch (err) {
     console.error('[superadmin/tenants GET]', err);
     return NextResponse.json({ error: 'No se pudieron cargar las barberías.' }, { status: 500 });
@@ -70,6 +78,7 @@ export async function POST(req: Request) {
     const ownerName = String(body?.ownerName || '').trim().slice(0, 80);
     const email = String(body?.email || '').trim().toLowerCase();
     const password = String(body?.password || '');
+    const modules = normalizeModules(body?.modules);
 
     if (!shopName || !ownerName || !email || password.length < 6) {
       return NextResponse.json(
@@ -99,8 +108,8 @@ export async function POST(req: Request) {
     const userId = `u-${Date.now()}`;
 
     await sql`
-      INSERT INTO tenants (id, slug, name, city, plan, is_active)
-      VALUES (${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE)
+      INSERT INTO tenants (id, slug, name, city, plan, is_active, modules_json)
+      VALUES (${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE, ${JSON.stringify(modules)}::jsonb)
     `;
     await sql`
       INSERT INTO users (id, tenant_id, name, email, password_hash, role)
@@ -130,6 +139,7 @@ export async function POST(req: Request) {
           city,
           plan,
           is_active: true,
+          modules,
           owner_name: ownerName,
           owner_email: email,
         },
@@ -163,6 +173,10 @@ export async function PATCH(req: Request) {
     }
     if (typeof body?.plan === 'string' && ['BASICO', 'PRO', 'ENTERPRISE'].includes(body.plan.toUpperCase())) {
       await sql`UPDATE tenants SET plan = ${body.plan.toUpperCase()} WHERE id = ${id}`;
+    }
+    if (body?.modules && typeof body.modules === 'object') {
+      const clean = normalizeModules(body.modules);
+      await sql`UPDATE tenants SET modules_json = ${JSON.stringify(clean)}::jsonb WHERE id = ${id}`;
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

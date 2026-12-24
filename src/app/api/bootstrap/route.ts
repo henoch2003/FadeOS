@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
+import { normalizeModules } from '@/lib/modules';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     const sql = await ensureDbReady();
 
     const [tenants, services, barbers, clients, bookings, products, socials, invoices, agentRows, campaigns] = await Promise.all([
-      sql`SELECT id, slug, name, city, plan FROM tenants WHERE is_active = TRUE ORDER BY created_at ASC`,
+      sql`SELECT id, slug, name, city, plan, modules_json, tagline, logo_url, banner_url, whatsapp_phone FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
       sql`SELECT * FROM services WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
       sql`SELECT * FROM barbers WHERE tenant_id = ${tenantId} ORDER BY name ASC`,
       sql`SELECT * FROM clients WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
@@ -31,10 +32,24 @@ export async function GET(req: Request) {
       sql`SELECT * FROM marketing_campaigns WHERE tenant_id = ${tenantId}`,
     ]);
 
+    const currentTenant = tenants[0] || null;
+    const modules = normalizeModules(currentTenant?.modules_json);
+
     return NextResponse.json({
       dbConnected: true,
       session,
-      tenants,
+      modules,
+      tenants: tenants.map((t) => ({
+        id: t.id,
+        slug: t.slug,
+        name: t.name,
+        city: t.city,
+        plan: t.plan,
+        tagline: t.tagline || '',
+        logoUrl: t.logo_url || '',
+        bannerUrl: t.banner_url || '',
+        whatsappPhone: t.whatsapp_phone || '',
+      })),
       services: services.map((s) => ({
         id: s.id,
         name: s.name,
@@ -45,6 +60,7 @@ export async function GET(req: Request) {
         active: Boolean(s.active),
         popular: Boolean(s.popular),
         accent: s.accent,
+        imageUrl: s.image_url || '',
       })),
       barbers: barbers.map((b) => ({
         id: b.id,
@@ -62,6 +78,7 @@ export async function GET(req: Request) {
         attendance: b.attendance,
         commissionPaid: Boolean(b.commission_paid),
         avatarBg: b.avatar_bg,
+        imageUrl: b.image_url || '',
       })),
       clients: clients.map((c) => ({
         id: c.id,
@@ -96,6 +113,7 @@ export async function GET(req: Request) {
         description: p.description,
         active: Boolean(p.active),
         tag: p.tag || undefined,
+        imageUrl: p.image_url || '',
       })),
       socials: socials.map((sc) => ({
         id: sc.id,
@@ -128,19 +146,19 @@ export async function GET(req: Request) {
             capabilities: agentRows[0].capabilities_json,
           }
         : null,
-      campaigns: campaigns.map((cp) => ({
-        id: cp.id,
-        title: cp.title,
-        channel: cp.channel,
-        code: cp.code,
-        discountLabel: cp.discount_label,
-        sent: Number(cp.sent),
-        converted: Number(cp.converted),
-        active: Boolean(cp.active),
+      campaigns: campaigns.map((cm) => ({
+        id: cm.id,
+        title: cm.title,
+        channel: cm.channel,
+        code: cm.code,
+        discountLabel: cm.discount_label,
+        sent: Number(cm.sent),
+        converted: Number(cm.converted),
+        active: Boolean(cm.active),
       })),
     });
   } catch (err) {
     console.error('[api/bootstrap]', err);
-    return NextResponse.json({ error: 'Error cargando datos de Neon.' }, { status: 500 });
+    return NextResponse.json({ error: 'Error cargando datos.' }, { status: 500 });
   }
 }

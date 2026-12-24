@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -106,6 +107,7 @@ interface CutService {
   active: boolean;
   popular?: boolean;
   accent: string;
+  imageUrl?: string;
 }
 
 interface Barber {
@@ -124,6 +126,7 @@ interface Barber {
   attendance: 'Presente' | 'Descanso' | 'Tarde';
   commissionPaid: boolean;
   avatarBg: string;
+  imageUrl?: string;
 }
 
 interface Client {
@@ -171,6 +174,7 @@ interface Product {
   description: string;
   active: boolean;
   tag?: string;
+  imageUrl?: string;
 }
 
 interface CartItem {
@@ -717,13 +721,37 @@ export default function App() {
   // Catalog modal state
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [tenantModules, setTenantModules] = useState<TenantModules>(DEFAULT_MODULES);
+  const [uploadingImg, setUploadingImg] = useState(false);
+
+  const uploadImageFile = async (file: File, onUrl: (url: string) => void) => {
+    setUploadingImg(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        onUrl(data.url);
+        showToast('Imagen subida correctamente');
+      } else {
+        showToast(data.error || 'No se pudo subir la imagen', 'info');
+      }
+    } catch {
+      showToast('Error de red al subir imagen', 'info');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
   const [serviceForm, setServiceForm] = useState<{
     name: string;
     category: CutService['category'];
     price: string;
     durationMin: string;
     description: string;
-  }>({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '' });
+    imageUrl: string;
+  }>({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '', imageUrl: '' });
 
   // Store state
   const [storeTab, setStoreTab] = useState<'tienda' | 'admin'>('tienda');
@@ -735,7 +763,8 @@ export default function App() {
     price: string;
     stock: string;
     description: string;
-  }>({ name: '', category: 'Cabello', price: '45', stock: '15', description: '' });
+    imageUrl: string;
+  }>({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', imageUrl: '' });
 
   // Social links state
   const [copiedBioLink, setCopiedBioLink] = useState(false);
@@ -806,6 +835,7 @@ export default function App() {
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (!active || !data?.dbConnected) return;
+            if (data.modules) setTenantModules(data.modules);
             if (Array.isArray(data.tenants) && data.tenants.length) setTenants(data.tenants);
             if (Array.isArray(data.services) && data.services.length) setServices(data.services);
             if (Array.isArray(data.barbers) && data.barbers.length) setBarbers(data.barbers);
@@ -999,7 +1029,7 @@ export default function App() {
 
   const openNewServiceModal = () => {
     setEditingServiceId(null);
-    setServiceForm({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '' });
+    setServiceForm({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '', imageUrl: '' });
     setServiceModalOpen(true);
   };
 
@@ -1011,6 +1041,7 @@ export default function App() {
       price: String(s.price),
       durationMin: String(s.durationMin),
       description: s.description,
+      imageUrl: s.imageUrl || '',
     });
     setServiceModalOpen(true);
   };
@@ -1032,6 +1063,7 @@ export default function App() {
                 price: priceNum,
                 durationMin: durNum,
                 description: serviceForm.description.trim() || s.description,
+                imageUrl: serviceForm.imageUrl.trim(),
               }
             : s
         )
@@ -1130,11 +1162,12 @@ export default function App() {
       description: productForm.description.trim() || 'Producto oficial de cuidado masculino.',
       active: true,
       tag: 'Nuevo',
+      imageUrl: productForm.imageUrl.trim(),
     };
     setProducts((prev) => [created, ...prev]);
     void apiCall('/api/products', 'POST', { ...created, tenantId: activeTenantId });
     setProductModalOpen(false);
-    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '' });
+    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', imageUrl: '' });
     showToast(`Producto "${created.name}" publicado en tienda`);
   };
 
@@ -1372,22 +1405,24 @@ export default function App() {
   // SIDEBAR & HEADER METADATA
   // ============================================================================
 
-  const mainNav: Array<{ id: NavSection; label: string; icon: React.ElementType; badge?: string }> = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'reservas', label: 'Reservas', icon: CalendarDays, badge: String(bookings.filter((b) => b.status === 'Pendiente').length || '') },
-    { id: 'calendario', label: 'Calendario', icon: Calendar },
-    { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors },
-    { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '' },
-    { id: 'redes', label: 'Redes Sociales', icon: Share2 },
-    { id: 'equipo', label: 'Equipo', icon: Users },
-    { id: 'facturacion', label: 'Facturación', icon: Receipt },
-    { id: 'clientes', label: 'Clientes', icon: UserCheck },
+  const allMainNav: Array<{ id: NavSection; label: string; icon: React.ElementType; badge?: string; enabled: boolean }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
+    { id: 'reservas', label: 'Reservas', icon: CalendarDays, badge: String(bookings.filter((b) => b.status === 'Pendiente').length || ''), enabled: tenantModules.reservas },
+    { id: 'calendario', label: 'Calendario', icon: Calendar, enabled: tenantModules.reservas },
+    { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors, enabled: tenantModules.catalogo },
+    { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '', enabled: tenantModules.tienda },
+    { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
+    { id: 'equipo', label: 'Equipo', icon: Users, enabled: tenantModules.equipo },
+    { id: 'facturacion', label: 'Facturación', icon: Receipt, enabled: tenantModules.facturacion },
+    { id: 'clientes', label: 'Clientes', icon: UserCheck, enabled: tenantModules.clientes },
   ];
+  const mainNav = allMainNav.filter((item) => item.enabled);
 
-  const proNav: Array<{ id: NavSection; label: string; icon: React.ElementType }> = [
-    { id: 'agente-ia', label: 'Agente de IA', icon: Bot },
-    { id: 'marketing', label: 'Marketing', icon: Megaphone },
+  const allProNav: Array<{ id: NavSection; label: string; icon: React.ElementType; enabled: boolean }> = [
+    { id: 'agente-ia', label: 'Agente de IA', icon: Bot, enabled: tenantModules.agenteIa },
+    { id: 'marketing', label: 'Marketing', icon: Megaphone, enabled: tenantModules.marketing },
   ];
+  const proNav = allProNav.filter((item) => item.enabled);
 
   const sectionMeta: Record<NavSection, { title: string; subtitle: string; ctaLabel?: string; onCta?: () => void }> = {
     dashboard: { title: 'Dashboard', subtitle: `Resumen operativo de ${activeTenant.name}`, ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
@@ -3363,6 +3398,33 @@ export default function App() {
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
                 />
               </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Foto del corte (subir imagen o pegar URL)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={serviceForm.imageUrl}
+                    onChange={(e) => setServiceForm({ ...serviceForm, imageUrl: e.target.value })}
+                    placeholder="https://... o sube una foto"
+                    className="flex-1 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-100"
+                  />
+                  <label className="flex items-center rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                    {uploadingImg ? 'Subiendo...' : 'Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void uploadImageFile(f, (url) => setServiceForm((prev) => ({ ...prev, imageUrl: url })));
+                      }}
+                    />
+                  </label>
+                </div>
+                {serviceForm.imageUrl && (
+                  <img src={serviceForm.imageUrl} alt="Vista previa" className="mt-2 h-24 w-full rounded-lg object-cover border border-[#27272A]" />
+                )}
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setServiceModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
                   Cancelar
@@ -3441,6 +3503,33 @@ export default function App() {
                   onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
                 />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Foto del producto (subir imagen o pegar URL)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={productForm.imageUrl}
+                    onChange={(e) => setProductForm({ ...productForm, imageUrl: e.target.value })}
+                    placeholder="https://... o sube una foto"
+                    className="flex-1 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-100"
+                  />
+                  <label className="flex items-center rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 cursor-pointer">
+                    {uploadingImg ? 'Subiendo...' : 'Subir'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void uploadImageFile(f, (url) => setProductForm((prev) => ({ ...prev, imageUrl: url })));
+                      }}
+                    />
+                  </label>
+                </div>
+                {productForm.imageUrl && (
+                  <img src={productForm.imageUrl} alt="Vista previa" className="mt-2 h-24 w-full rounded-lg object-cover border border-[#27272A]" />
+                )}
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setProductModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">

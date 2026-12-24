@@ -11,18 +11,21 @@ export async function POST(req: Request) {
     const body = await req.json();
     const tenantId = String(body.tenantId || session.tenantId);
     const id = String(body.id || `srv-${Date.now()}`);
+    const imageUrl = String(body.imageUrl || '').trim();
     if (hasDatabase()) {
       const sql = await ensureDbReady();
       await sql`
-        INSERT INTO services (id, tenant_id, name, category, price, duration_min, description, active, popular, accent)
-        VALUES (${id}, ${tenantId}, ${String(body.name || 'Corte')}, ${String(body.category || 'Cortes')}, ${Number(body.price) || 0}, ${Number(body.durationMin) || 30}, ${String(body.description || '')}, ${body.active !== false}, ${Boolean(body.popular)}, ${String(body.accent || 'from-amber-500/20 to-yellow-600/5')})
+        INSERT INTO services (id, tenant_id, name, category, price, duration_min, description, active, popular, accent, image_url)
+        VALUES (${id}, ${tenantId}, ${String(body.name || 'Corte')}, ${String(body.category || 'Cortes')}, ${Number(body.price) || 0}, ${Number(body.durationMin) || 30}, ${String(body.description || '')}, ${body.active !== false}, ${Boolean(body.popular)}, ${String(body.accent || 'from-amber-500/20 to-yellow-600/5')}, ${imageUrl})
         ON CONFLICT (id) DO UPDATE SET
           name = EXCLUDED.name,
           category = EXCLUDED.category,
           price = EXCLUDED.price,
           duration_min = EXCLUDED.duration_min,
           description = EXCLUDED.description,
-          active = EXCLUDED.active
+          active = EXCLUDED.active,
+          popular = EXCLUDED.popular,
+          image_url = EXCLUDED.image_url
       `;
     }
     return NextResponse.json({ ok: true, id });
