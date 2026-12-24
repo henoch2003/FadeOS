@@ -175,7 +175,7 @@ export async function ensureDbReady() {
   return sql;
 }
 
-export async function seedInitialTenant(sql: ReturnType<typeof neon>) {
+export async function seedInitialTenant(sql: ReturnType<typeof getSql>) {
   await sql`
     INSERT INTO tenants (id, slug, name, city, plan)
     VALUES
