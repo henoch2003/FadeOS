@@ -1,0 +1,280 @@
+import { neon } from '@neondatabase/serverless';
+import { hashPassword } from './auth';
+
+export function hasDatabase(): boolean {
+  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+}
+
+export function getSql() {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('Configura DATABASE_URL de Neon en las variables de entorno.');
+  }
+  return neon(url);
+}
+
+let initialized = false;
+let initPromise: Promise<void> | null = null;
+
+export async function ensureDbReady() {
+  const sql = getSql();
+  if (initialized) return sql;
+  if (initPromise) {
+    await initPromise;
+    return sql;
+  }
+  initPromise = (async () => {
+    await sql`CREATE TABLE IF NOT EXISTS tenants (
+      id TEXT PRIMARY KEY,
+      slug TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      city TEXT NOT NULL DEFAULT 'Lima, Perú',
+      plan TEXT NOT NULL DEFAULT 'PRO',
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS services (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Cortes',
+      price NUMERIC(10,2) NOT NULL DEFAULT 0,
+      duration_min INTEGER NOT NULL DEFAULT 30,
+      description TEXT NOT NULL DEFAULT '',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      popular BOOLEAN NOT NULL DEFAULT FALSE,
+      accent TEXT NOT NULL DEFAULT 'from-amber-500/20 to-yellow-600/5',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS barbers (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      initials TEXT NOT NULL,
+      specialty TEXT NOT NULL DEFAULT 'Barbero profesional',
+      rating NUMERIC(3,2) NOT NULL DEFAULT 4.9,
+      reviews INTEGER NOT NULL DEFAULT 0,
+      bookings_today INTEGER NOT NULL DEFAULT 0,
+      revenue_today NUMERIC(10,2) NOT NULL DEFAULT 0,
+      commission_pct NUMERIC(5,2) NOT NULL DEFAULT 45,
+      status TEXT NOT NULL DEFAULT 'Disponible',
+      check_in TEXT NOT NULL DEFAULT '09:00',
+      shift TEXT NOT NULL DEFAULT '09:00 - 19:00',
+      attendance TEXT NOT NULL DEFAULT 'Presente',
+      commission_paid BOOLEAN NOT NULL DEFAULT FALSE,
+      avatar_bg TEXT NOT NULL DEFAULT 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS clients (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      visits INTEGER NOT NULL DEFAULT 1,
+      last_visit TEXT NOT NULL DEFAULT '',
+      total_spent NUMERIC(10,2) NOT NULL DEFAULT 0,
+      rating NUMERIC(3,2) NOT NULL DEFAULT 5.0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS bookings (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      client_id TEXT,
+      client_name TEXT NOT NULL,
+      barber_id TEXT,
+      barber_name TEXT NOT NULL,
+      service_id TEXT,
+      service_name TEXT NOT NULL,
+      price NUMERIC(10,2) NOT NULL DEFAULT 0,
+      booking_date TEXT NOT NULL,
+      booking_time TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Confirmada',
+      source TEXT NOT NULL DEFAULT 'panel',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Cabello',
+      price NUMERIC(10,2) NOT NULL DEFAULT 0,
+      stock INTEGER NOT NULL DEFAULT 0,
+      description TEXT NOT NULL DEFAULT '',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      tag TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS social_links (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      platform TEXT NOT NULL,
+      label TEXT NOT NULL,
+      handle TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      clicks INTEGER NOT NULL DEFAULT 0
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS invoices (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      number TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      invoice_date TEXT NOT NULL,
+      amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Pagada',
+      payment_method TEXT NOT NULL DEFAULT 'Tarjeta',
+      concept TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS agent_configs (
+      tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+      business_name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      open_time TEXT NOT NULL DEFAULT '09:00',
+      close_time TEXT NOT NULL DEFAULT '20:00',
+      tone TEXT NOT NULL DEFAULT 'Amigable',
+      welcome_message TEXT NOT NULL DEFAULT '',
+      capabilities_json JSONB NOT NULL DEFAULT '{"answerPrices":true,"bookAppointments":true,"sendReminders":true,"handoffHuman":true}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS marketing_campaigns (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'WhatsApp',
+      code TEXT NOT NULL DEFAULT '',
+      discount_label TEXT NOT NULL DEFAULT '',
+      sent INTEGER NOT NULL DEFAULT 0,
+      converted INTEGER NOT NULL DEFAULT 0,
+      active BOOLEAN NOT NULL DEFAULT TRUE
+    )`;
+
+    // Seed initial demo tenant if database is empty
+    const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;
+    if (existingTenants.length === 0) {
+      await seedInitialTenant(sql);
+    }
+    initialized = true;
+  })();
+  try {
+    await initPromise;
+  } catch (err) {
+    initPromise = null;
+    throw err;
+  }
+  return sql;
+}
+
+export async function seedInitialTenant(sql: ReturnType<typeof neon>) {
+  await sql`
+    INSERT INTO tenants (id, slug, name, city, plan)
+    VALUES
+      ('t1', 'royal-cut', 'Royal Cut Barber Studio', 'Miraflores, Lima', 'PRO'),
+      ('t2', 'urban-fade', 'Urban Fade Club', 'Surco, Lima', 'PRO')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  const demoHash = hashPassword('Barber2026!');
+  await sql`
+    INSERT INTO users (id, tenant_id, name, email, password_hash, role)
+    VALUES ('u1', 't1', 'Administrador', 'admin@barberflow.pe', ${demoHash}, 'owner')
+    ON CONFLICT (email) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO services (id, tenant_id, name, category, price, duration_min, description, active, popular, accent)
+    VALUES
+      ('srv-1', 't1', 'Corte Clásico', 'Cortes', 45, 30, 'Tijera y máquina con acabado tradicional, lavado y peinado con pomada.', TRUE, FALSE, 'from-amber-500/20 to-yellow-600/5'),
+      ('srv-2', 't1', 'Corte Degradado (Skin Fade)', 'Cortes', 55, 40, 'Degradado limpio a navaja o shaver, perfilado de contornos y styling.', TRUE, TRUE, 'from-yellow-500/25 to-orange-500/5'),
+      ('srv-3', 't1', 'Barba + Afeitado Ritual', 'Barba', 40, 30, 'Perfilado de barba con toalla caliente, espuma artesanal y aceite hidratante.', TRUE, FALSE, 'from-emerald-500/20 to-teal-500/5'),
+      ('srv-4', 't1', 'Combo Completo VIP', 'Combos', 85, 60, 'Corte degradado o clásico + perfilado de barba + mascarilla negra + bebida.', TRUE, TRUE, 'from-amber-400/25 to-yellow-500/10'),
+      ('srv-5', 't1', 'Diseño & Freestyle', 'Diseño', 65, 45, 'Líneas geométricas o diseño personalizado a navaja con acabado de precisión.', TRUE, FALSE, 'from-purple-500/20 to-fuchsia-500/5')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO barbers (id, tenant_id, name, initials, specialty, rating, reviews, bookings_today, revenue_today, commission_pct, status, check_in, shift, attendance, avatar_bg)
+    VALUES
+      ('b-1', 't1', 'Mateo Mendoza', 'MM', 'Especialista en degradados', 4.9, 148, 7, 445, 45, 'Disponible', '09:00', '09:00 - 19:00', 'Presente', 'bg-amber-500/20 text-amber-300 border-amber-500/40'),
+      ('b-2', 't1', 'Diego Paredes', 'DP', 'Maestro en barba y afeitado clásico', 4.8, 112, 6, 380, 45, 'Ocupado', '09:05', '09:00 - 19:00', 'Presente', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'),
+      ('b-3', 't1', 'Sebastián Quispe', 'SQ', 'Freestyle, tijera y cortes urbanos', 4.9, 96, 5, 325, 40, 'Disponible', '10:00', '10:00 - 20:00', 'Presente', 'bg-sky-500/20 text-sky-300 border-sky-500/40'),
+      ('b-4', 't1', 'Lucas Herrera', 'LH', 'Estilo ejecutivo y colorimetría', 4.7, 74, 4, 260, 40, 'Ocupado', '10:15', '10:00 - 20:00', 'Tarde', 'bg-purple-500/20 text-purple-300 border-purple-500/40')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO clients (id, tenant_id, name, email, phone, visits, last_visit, total_spent, rating)
+    VALUES
+      ('c-1', 't1', 'Carlos Mendoza', 'carlos.mendoza@gmail.com', '+51 987 654 321', 14, '2026-12-24', 980, 5.0),
+      ('c-2', 't1', 'Andrés Salazar', 'andres.salazar@outlook.com', '+51 992 411 805', 9, '2026-12-24', 645, 4.9),
+      ('c-3', 't1', 'Rodrigo Chávez', 'rodrigo.ch@gmail.com', '+51 945 203 771', 6, '2026-12-23', 410, 4.8),
+      ('c-4', 't1', 'Fernando Torres', 'ftorres.pe@gmail.com', '+51 961 884 120', 11, '2026-12-22', 820, 5.0)
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO bookings (id, tenant_id, client_id, client_name, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status)
+    VALUES
+      ('bk-1', 't1', 'c-1', 'Carlos Mendoza', 'b-1', 'Mateo Mendoza', 'srv-4', 'Combo Completo VIP', 85, '2026-12-24', '10:00', 'Completada'),
+      ('bk-2', 't1', 'c-2', 'Andrés Salazar', 'b-2', 'Diego Paredes', 'srv-2', 'Corte Degradado (Skin Fade)', 55, '2026-12-24', '11:30', 'Confirmada'),
+      ('bk-3', 't1', 'c-3', 'Rodrigo Chávez', 'b-3', 'Sebastián Quispe', 'srv-3', 'Barba + Afeitado Ritual', 40, '2026-12-24', '13:00', 'Pendiente'),
+      ('bk-4', 't1', 'c-4', 'Fernando Torres', 'b-1', 'Mateo Mendoza', 'srv-2', 'Corte Degradado (Skin Fade)', 55, '2026-12-24', '15:30', 'Confirmada')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO products (id, tenant_id, name, category, price, stock, description, active, tag)
+    VALUES
+      ('p-1', 't1', 'Pomada Mate Fijación Fuerte', 'Cabello', 55, 18, 'Acabado natural sin brillo, base agua de fácil lavado (100g).', TRUE, 'Más vendido'),
+      ('p-2', 't1', 'Aceite Orgánico para Barba', 'Barba', 48, 14, 'Argán, jojoba y aroma a madera de cedro. Suaviza e hidrata (30ml).', TRUE, 'Nuevo'),
+      ('p-3', 't1', 'Polvo Texturizador Volumen', 'Cabello', 45, 22, 'Volumen instantáneo con efecto seco para fades y crop tops.', TRUE, ''),
+      ('p-4', 't1', 'Bálsamo After Shave Mentolado', 'Afeitado', 42, 11, 'Calma la irritación post-navaja con sensación refrescante.', TRUE, ''),
+      ('p-5', 't1', 'Cepillo Cerdas de Jabalí', 'Accesorios', 65, 8, 'Mango ergonómico de madera de nogal para moldear barba y fade.', TRUE, 'Premium')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO social_links (id, tenant_id, platform, label, handle, url, active, clicks)
+    VALUES
+      ('soc-1', 't1', 'Instagram', 'Instagram Oficial', '@royalcut.barber', 'https://instagram.com/royalcut.barber', TRUE, 412),
+      ('soc-2', 't1', 'TikTok', 'TikTok Cortes & Fades', '@royalcut.pe', 'https://tiktok.com/@royalcut.pe', TRUE, 689),
+      ('soc-3', 't1', 'WhatsApp', 'Reservas por WhatsApp', '+51 987 654 321', 'https://wa.me/51987654321', TRUE, 534),
+      ('soc-4', 't1', 'Facebook', 'Facebook Fan Page', '/RoyalCutBarberStudio', 'https://facebook.com/RoyalCutBarberStudio', TRUE, 168),
+      ('soc-5', 't1', 'Google Maps', 'Cómo llegar al local', 'Av. Larco 740, Miraflores', 'https://maps.google.com/?q=Av+Larco+740+Miraflores', TRUE, 295)
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO invoices (id, tenant_id, number, client_name, invoice_date, amount, status, payment_method, concept)
+    VALUES
+      ('inv-1', 't1', 'FAC-0001', 'Carlos Mendoza', '2026-12-24', 85, 'Pagada', 'Tarjeta', 'Combo Completo VIP'),
+      ('inv-2', 't1', 'FAC-0002', 'Andrés Salazar', '2026-12-24', 110, 'Pagada', 'Stripe', 'Corte Degradado + Pomada Mate'),
+      ('inv-3', 't1', 'FAC-0003', 'Rodrigo Chávez', '2026-12-24', 40, 'Pendiente', 'Transferencia', 'Barba + Afeitado Ritual'),
+      ('inv-4', 't1', 'FAC-0004', 'Fernando Torres', '2026-12-22', 135, 'Pagada', 'Efectivo', 'Combo VIP + Aceite de Barba')
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO agent_configs (tenant_id, business_name, description, address, open_time, close_time, tone, welcome_message)
+    VALUES (
+      't1',
+      'Royal Cut Barber Studio',
+      'Barbería moderna especializada en degradados, perfilado de barba con toalla caliente y productos premium.',
+      'Av. José Larco 740, Miraflores, Lima',
+      '09:00',
+      '20:00',
+      'Amigable',
+      '¡Hola! Bienvenido a {{nombre_negocio}} 💈 ¿Te gustaría ver nuestros cortes y precios o agendar un turno hoy?'
+    )
+    ON CONFLICT (tenant_id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO marketing_campaigns (id, tenant_id, title, channel, code, discount_label, sent, converted, active)
+    VALUES
+      ('mk-1', 't1', 'Promo Fin de Año -15% Combo VIP', 'WhatsApp', 'ROYAL15', '15% OFF', 320, 68, TRUE),
+      ('mk-2', 't1', 'Reactivación Clientes Inactivos (30d)', 'WhatsApp', 'VUELVE10', 'S/ 10 OFF', 145, 34, TRUE),
+      ('mk-3', 't1', 'Lanzamiento Pomada Mate en Tienda', 'Instagram', 'SHOP20', '20% OFF', 510, 49, FALSE)
+    ON CONFLICT (id) DO NOTHING
+  `;
+}

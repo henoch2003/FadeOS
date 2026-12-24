@@ -1,0 +1,3838 @@
+'use client';
+
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Calendar,
+  Scissors,
+  ShoppingBag,
+  Share2,
+  Users,
+  Receipt,
+  UserCheck,
+  Bot,
+  Megaphone,
+  Plus,
+  Search,
+  Star,
+  TrendingUp,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Copy,
+  Check,
+  Send,
+  Sparkles,
+  LogOut,
+  Menu,
+  X,
+  Edit3,
+  Trash2,
+  ShoppingCart,
+  ExternalLink,
+  Instagram,
+  Facebook,
+  Youtube,
+  MapPin,
+  MessageCircle,
+  Globe,
+  Building2,
+  CreditCard,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
+  Sliders,
+  Code2,
+  Award,
+  DollarSign,
+  BarChart3,
+  Package,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
+
+// ============================================================================
+// TYPES & INTERFACES
+// ============================================================================
+
+type NavSection =
+  | 'dashboard'
+  | 'reservas'
+  | 'calendario'
+  | 'catalogo'
+  | 'tienda'
+  | 'redes'
+  | 'equipo'
+  | 'facturacion'
+  | 'clientes'
+  | 'agente-ia'
+  | 'marketing';
+
+type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada';
+type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
+type PaymentMethod = 'Tarjeta' | 'Efectivo' | 'Transferencia' | 'Stripe';
+type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
+
+interface BarbershopTenant {
+  id: string;
+  name: string;
+  slug: string;
+  city: string;
+  plan: 'PRO' | 'ENTERPRISE';
+}
+
+interface CutService {
+  id: string;
+  name: string;
+  category: 'Cortes' | 'Barba' | 'Combos' | 'Diseño';
+  price: number;
+  durationMin: number;
+  description: string;
+  active: boolean;
+  popular?: boolean;
+  accent: string;
+}
+
+interface Barber {
+  id: string;
+  name: string;
+  initials: string;
+  specialty: string;
+  rating: number;
+  reviews: number;
+  bookingsToday: number;
+  revenueToday: number;
+  commissionPct: number;
+  status: 'Disponible' | 'Ocupado';
+  checkIn: string;
+  shift: string;
+  attendance: 'Presente' | 'Descanso' | 'Tarde';
+  commissionPaid: boolean;
+  avatarBg: string;
+}
+
+interface Client {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  visits: number;
+  lastVisit: string;
+  totalSpent: number;
+  rating: number;
+}
+
+interface Booking {
+  id: string;
+  clientId: string;
+  clientName: string;
+  barberId: string;
+  barberName: string;
+  serviceId: string;
+  serviceName: string;
+  price: number;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  status: BookingStatus;
+}
+
+interface Invoice {
+  id: string;
+  number: string;
+  clientName: string;
+  date: string;
+  amount: number;
+  status: InvoiceStatus;
+  paymentMethod: PaymentMethod;
+  concept: string;
+}
+
+interface Product {
+  id: string;
+  name: string;
+  category: 'Cabello' | 'Barba' | 'Afeitado' | 'Accesorios';
+  price: number;
+  stock: number;
+  description: string;
+  active: boolean;
+  tag?: string;
+}
+
+interface CartItem {
+  productId: string;
+  qty: number;
+}
+
+interface SocialLink {
+  id: string;
+  platform: 'Instagram' | 'TikTok' | 'WhatsApp' | 'Facebook' | 'YouTube' | 'Google Maps' | 'Web';
+  label: string;
+  handle: string;
+  url: string;
+  active: boolean;
+  clicks: number;
+}
+
+interface AgentConfig {
+  businessName: string;
+  description: string;
+  address: string;
+  openTime: string;
+  closeTime: string;
+  tone: AgentTone;
+  welcomeMessage: string;
+  capabilities: {
+    answerPrices: boolean;
+    bookAppointments: boolean;
+    sendReminders: boolean;
+    handoffHuman: boolean;
+  };
+}
+
+interface ChatMessage {
+  id: string;
+  sender: 'user' | 'bot';
+  text: string;
+  time: string;
+}
+
+interface MarketingCampaign {
+  id: string;
+  title: string;
+  channel: 'WhatsApp' | 'Instagram' | 'Email';
+  code: string;
+  discountLabel: string;
+  sent: number;
+  converted: number;
+  active: boolean;
+}
+
+// ============================================================================
+// REALISTIC SPANISH SEED DATA
+// ============================================================================
+
+const TENANTS: BarbershopTenant[] = [
+  { id: 't1', name: 'Royal Cut Barber Studio', slug: 'royal-cut', city: 'Miraflores, Lima', plan: 'PRO' },
+  { id: 't2', name: 'Urban Fade Club', slug: 'urban-fade', city: 'Surco, Lima', plan: 'PRO' },
+  { id: 't3', name: "Gentleman's House", slug: 'gentlemans-house', city: 'San Isidro, Lima', plan: 'ENTERPRISE' },
+];
+
+const INITIAL_SERVICES: CutService[] = [
+  {
+    id: 'srv-1',
+    name: 'Corte Clásico',
+    category: 'Cortes',
+    price: 45,
+    durationMin: 30,
+    description: 'Tijera y máquina con acabado tradicional, lavado y peinado con pomada.',
+    active: true,
+    accent: 'from-amber-500/20 to-yellow-600/5',
+  },
+  {
+    id: 'srv-2',
+    name: 'Corte Degradado (Skin Fade)',
+    category: 'Cortes',
+    price: 55,
+    durationMin: 40,
+    description: 'Degradado limpio a navaja o shaver, perfilado de contornos y styling.',
+    active: true,
+    popular: true,
+    accent: 'from-yellow-500/25 to-orange-500/5',
+  },
+  {
+    id: 'srv-3',
+    name: 'Barba + Afeitado Ritual',
+    category: 'Barba',
+    price: 40,
+    durationMin: 30,
+    description: 'Perfilado de barba con toalla caliente, espuma artesanal y aceite hidratante.',
+    active: true,
+    accent: 'from-emerald-500/20 to-teal-500/5',
+  },
+  {
+    id: 'srv-4',
+    name: 'Combo Completo VIP',
+    category: 'Combos',
+    price: 85,
+    durationMin: 60,
+    description: 'Corte degradado o clásico + perfilado de barba + mascarilla negra + bebida.',
+    active: true,
+    popular: true,
+    accent: 'from-amber-400/25 to-yellow-500/10',
+  },
+  {
+    id: 'srv-5',
+    name: 'Diseño & Freestyle',
+    category: 'Diseño',
+    price: 65,
+    durationMin: 45,
+    description: 'Líneas geométricas o diseño personalizado a navaja con acabado de precisión.',
+    active: true,
+    accent: 'from-purple-500/20 to-fuchsia-500/5',
+  },
+  {
+    id: 'srv-6',
+    name: 'Cejas & Perfilado Express',
+    category: 'Diseño',
+    price: 20,
+    durationMin: 15,
+    description: 'Limpieza y definición natural de cejas a navaja.',
+    active: false,
+    accent: 'from-sky-500/20 to-blue-500/5',
+  },
+];
+
+const INITIAL_BARBERS: Barber[] = [
+  {
+    id: 'b-1',
+    name: 'Mateo Mendoza',
+    initials: 'MM',
+    specialty: 'Especialista en degradados',
+    rating: 4.9,
+    reviews: 148,
+    bookingsToday: 7,
+    revenueToday: 445,
+    commissionPct: 45,
+    status: 'Disponible',
+    checkIn: '09:00',
+    shift: '09:00 - 19:00',
+    attendance: 'Presente',
+    commissionPaid: false,
+    avatarBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  },
+  {
+    id: 'b-2',
+    name: 'Diego Paredes',
+    initials: 'DP',
+    specialty: 'Maestro en barba y afeitado clásico',
+    rating: 4.8,
+    reviews: 112,
+    bookingsToday: 6,
+    revenueToday: 380,
+    commissionPct: 45,
+    status: 'Ocupado',
+    checkIn: '09:05',
+    shift: '09:00 - 19:00',
+    attendance: 'Presente',
+    commissionPaid: false,
+    avatarBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  },
+  {
+    id: 'b-3',
+    name: 'Sebastián Quispe',
+    initials: 'SQ',
+    specialty: 'Freestyle, tijera y cortes urbanos',
+    rating: 4.9,
+    reviews: 96,
+    bookingsToday: 5,
+    revenueToday: 325,
+    commissionPct: 40,
+    status: 'Disponible',
+    checkIn: '10:00',
+    shift: '10:00 - 20:00',
+    attendance: 'Presente',
+    commissionPaid: true,
+    avatarBg: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+  },
+  {
+    id: 'b-4',
+    name: 'Lucas Herrera',
+    initials: 'LH',
+    specialty: 'Estilo ejecutivo y colorimetría',
+    rating: 4.7,
+    reviews: 74,
+    bookingsToday: 4,
+    revenueToday: 260,
+    commissionPct: 40,
+    status: 'Ocupado',
+    checkIn: '10:15',
+    shift: '10:00 - 20:00',
+    attendance: 'Tarde',
+    commissionPaid: false,
+    avatarBg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+  },
+];
+
+const INITIAL_CLIENTS: Client[] = [
+  { id: 'c-1', name: 'Carlos Mendoza', email: 'carlos.mendoza@gmail.com', phone: '+51 987 654 321', visits: 14, lastVisit: '2026-12-24', totalSpent: 980, rating: 5.0 },
+  { id: 'c-2', name: 'Andrés Salazar', email: 'andres.salazar@outlook.com', phone: '+51 992 411 805', visits: 9, lastVisit: '2026-12-24', totalSpent: 645, rating: 4.9 },
+  { id: 'c-3', name: 'Rodrigo Chávez', email: 'rodrigo.ch@gmail.com', phone: '+51 945 203 771', visits: 6, lastVisit: '2026-12-23', totalSpent: 410, rating: 4.8 },
+  { id: 'c-4', name: 'Fernando Torres', email: 'ftorres.pe@gmail.com', phone: '+51 961 884 120', visits: 11, lastVisit: '2026-12-22', totalSpent: 820, rating: 5.0 },
+  { id: 'c-5', name: 'Renato Vargas', email: 'renato.vargas@hotmail.com', phone: '+51 973 550 219', visits: 4, lastVisit: '2026-12-21', totalSpent: 275, rating: 4.7 },
+  { id: 'c-6', name: 'Gabriel Morales', email: 'gmorales@empresa.pe', phone: '+51 998 312 640', visits: 8, lastVisit: '2026-12-20', totalSpent: 590, rating: 4.9 },
+];
+
+const INITIAL_BOOKINGS: Booking[] = [
+  { id: 'bk-1', clientId: 'c-1', clientName: 'Carlos Mendoza', barberId: 'b-1', barberName: 'Mateo Mendoza', serviceId: 'srv-4', serviceName: 'Combo Completo VIP', price: 85, date: '2026-12-24', time: '10:00', status: 'Completada' },
+  { id: 'bk-2', clientId: 'c-2', clientName: 'Andrés Salazar', barberId: 'b-2', barberName: 'Diego Paredes', serviceId: 'srv-2', serviceName: 'Corte Degradado (Skin Fade)', price: 55, date: '2026-12-24', time: '11:30', status: 'Confirmada' },
+  { id: 'bk-3', clientId: 'c-3', clientName: 'Rodrigo Chávez', barberId: 'b-3', barberName: 'Sebastián Quispe', serviceId: 'srv-3', serviceName: 'Barba + Afeitado Ritual', price: 40, date: '2026-12-24', time: '13:00', status: 'Pendiente' },
+  { id: 'bk-4', clientId: 'c-4', clientName: 'Fernando Torres', barberId: 'b-1', barberName: 'Mateo Mendoza', serviceId: 'srv-2', serviceName: 'Corte Degradado (Skin Fade)', price: 55, date: '2026-12-24', time: '15:30', status: 'Confirmada' },
+  { id: 'bk-5', clientId: 'c-5', clientName: 'Renato Vargas', barberId: 'b-4', barberName: 'Lucas Herrera', serviceId: 'srv-1', serviceName: 'Corte Clásico', price: 45, date: '2026-12-25', time: '11:00', status: 'Confirmada' },
+  { id: 'bk-6', clientId: 'c-6', clientName: 'Gabriel Morales', barberId: 'b-2', barberName: 'Diego Paredes', serviceId: 'srv-4', serviceName: 'Combo Completo VIP', price: 85, date: '2026-12-26', time: '16:00', status: 'Pendiente' },
+  { id: 'bk-7', clientId: 'c-1', clientName: 'Carlos Mendoza', barberId: 'b-3', barberName: 'Sebastián Quispe', serviceId: 'srv-5', serviceName: 'Diseño & Freestyle', price: 65, date: '2026-12-28', time: '17:30', status: 'Confirmada' },
+];
+
+const INITIAL_INVOICES: Invoice[] = [
+  { id: 'inv-1', number: 'FAC-0001', clientName: 'Carlos Mendoza', date: '2026-12-24', amount: 85, status: 'Pagada', paymentMethod: 'Tarjeta', concept: 'Combo Completo VIP' },
+  { id: 'inv-2', number: 'FAC-0002', clientName: 'Andrés Salazar', date: '2026-12-24', amount: 110, status: 'Pagada', paymentMethod: 'Stripe', concept: 'Corte Degradado + Pomada Mate' },
+  { id: 'inv-3', number: 'FAC-0003', clientName: 'Rodrigo Chávez', date: '2026-12-24', amount: 40, status: 'Pendiente', paymentMethod: 'Transferencia', concept: 'Barba + Afeitado Ritual' },
+  { id: 'inv-4', number: 'FAC-0004', clientName: 'Fernando Torres', date: '2026-12-22', amount: 135, status: 'Pagada', paymentMethod: 'Efectivo', concept: 'Combo VIP + Aceite de Barba' },
+  { id: 'inv-5', number: 'FAC-0005', clientName: 'Renato Vargas', date: '2026-12-18', amount: 65, status: 'Vencida', paymentMethod: 'Transferencia', concept: 'Diseño & Freestyle' },
+  { id: 'inv-6', number: 'FAC-0006', clientName: 'Gabriel Morales', date: '2026-12-20', amount: 85, status: 'Pagada', paymentMethod: 'Tarjeta', concept: 'Combo Completo VIP' },
+];
+
+const INITIAL_PRODUCTS: Product[] = [
+  { id: 'p-1', name: 'Pomada Mate Fijación Fuerte', category: 'Cabello', price: 55, stock: 18, description: 'Acabado natural sin brillo, base agua de fácil lavado (100g).', active: true, tag: 'Más vendido' },
+  { id: 'p-2', name: 'Aceite Orgánico para Barba', category: 'Barba', price: 48, stock: 14, description: 'Argán, jojoba y aroma a madera de cedro. Suaviza e hidrata (30ml).', active: true, tag: 'Nuevo' },
+  { id: 'p-3', name: 'Polvo Texturizador Volumen', category: 'Cabello', price: 45, stock: 22, description: 'Volumen instantáneo con efecto seco para fades y crop tops.', active: true },
+  { id: 'p-4', name: 'Bálsamo After Shave Mentolado', category: 'Afeitado', price: 42, stock: 11, description: 'Calma la irritación post-navaja con sensación refrescante.', active: true },
+  { id: 'p-5', name: 'Cepillo Cerdas de Jabalí', category: 'Accesorios', price: 65, stock: 8, description: 'Mango ergonómico de madera de nogal para moldear barba y fade.', active: true, tag: 'Premium' },
+  { id: 'p-6', name: 'Cera Moldeadora Efecto Húmedo', category: 'Cabello', price: 50, stock: 15, description: 'Brillo elegante y control flexible durante todo el día.', active: true },
+];
+
+const INITIAL_SOCIALS: SocialLink[] = [
+  { id: 'soc-1', platform: 'Instagram', label: 'Instagram Oficial', handle: '@royalcut.barber', url: 'https://instagram.com/royalcut.barber', active: true, clicks: 412 },
+  { id: 'soc-2', platform: 'TikTok', label: 'TikTok Cortes & Fades', handle: '@royalcut.pe', url: 'https://tiktok.com/@royalcut.pe', active: true, clicks: 689 },
+  { id: 'soc-3', platform: 'WhatsApp', label: 'Reservas por WhatsApp', handle: '+51 987 654 321', url: 'https://wa.me/51987654321', active: true, clicks: 534 },
+  { id: 'soc-4', platform: 'Facebook', label: 'Facebook Fan Page', handle: '/RoyalCutBarberStudio', url: 'https://facebook.com/RoyalCutBarberStudio', active: true, clicks: 168 },
+  { id: 'soc-5', platform: 'Google Maps', label: 'Cómo llegar al local', handle: 'Av. Larco 740, Miraflores', url: 'https://maps.google.com/?q=Av+Larco+740+Miraflores', active: true, clicks: 295 },
+  { id: 'soc-6', platform: 'YouTube', label: 'Canal de Tutoriales', handle: '@RoyalCutTV', url: 'https://youtube.com/@RoyalCutTV', active: false, clicks: 84 },
+];
+
+const INITIAL_AGENT: AgentConfig = {
+  businessName: 'Royal Cut Barber Studio',
+  description: 'Barbería moderna especializada en degradados, perfilado de barba con toalla caliente y productos premium.',
+  address: 'Av. José Larco 740, Miraflores, Lima',
+  openTime: '09:00',
+  closeTime: '20:00',
+  tone: 'Amigable',
+  welcomeMessage: '¡Hola! Bienvenido a {{nombre_negocio}} 💈 ¿Te gustaría ver nuestros cortes y precios o agendar un turno hoy?',
+  capabilities: {
+    answerPrices: true,
+    bookAppointments: true,
+    sendReminders: true,
+    handoffHuman: true,
+  },
+};
+
+const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
+  { id: 'mk-1', title: 'Promo Fin de Año -15% Combo VIP', channel: 'WhatsApp', code: 'ROYAL15', discountLabel: '15% OFF', sent: 320, converted: 68, active: true },
+  { id: 'mk-2', title: 'Reactivación Clientes Inactivos (30d)', channel: 'WhatsApp', code: 'VUELVE10', discountLabel: 'S/ 10 OFF', sent: 145, converted: 34, active: true },
+  { id: 'mk-3', title: 'Lanzamiento Pomada Mate en Tienda', channel: 'Instagram', code: 'SHOP20', discountLabel: '20% OFF', sent: 510, converted: 49, active: false },
+];
+
+const REVENUE_SERIES = [
+  { month: 'Jul', ingresos: 14200, tienda: 2100 },
+  { month: 'Ago', ingresos: 15850, tienda: 2450 },
+  { month: 'Sep', ingresos: 16400, tienda: 2800 },
+  { month: 'Oct', ingresos: 18100, tienda: 3150 },
+  { month: 'Nov', ingresos: 19650, tienda: 3600 },
+  { month: 'Dic', ingresos: 23480, tienda: 4420 },
+];
+
+const WEEKLY_BOOKINGS = [
+  { day: 'Lun', reservas: 18 },
+  { day: 'Mar', reservas: 22 },
+  { day: 'Mié', reservas: 25 },
+  { day: 'Jue', reservas: 29 },
+  { day: 'Vie', reservas: 38 },
+  { day: 'Sáb', reservas: 46 },
+  { day: 'Dom', reservas: 24 },
+];
+
+const AI_STATS_SERIES = [
+  { day: 'Lun', chats: 42, turnos: 14 },
+  { day: 'Mar', chats: 51, turnos: 19 },
+  { day: 'Mié', chats: 48, turnos: 17 },
+  { day: 'Jue', chats: 64, turnos: 24 },
+  { day: 'Vie', chats: 82, turnos: 33 },
+  { day: 'Sáb', chats: 95, turnos: 39 },
+  { day: 'Dom', chats: 53, turnos: 18 },
+];
+
+// ============================================================================
+// UTILITY: PURE CLIENT-SIDE REAL PDF INVOICE GENERATOR (NO EXTERNAL LIB NEEDED)
+// ============================================================================
+
+function sanitizePdfText(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
+    .replace(/[^\x20-\x7E]/g, ' ');
+}
+
+function downloadInvoicePdf(invoice: Invoice, businessName: string, address: string) {
+  const lines = [
+    { text: businessName.toUpperCase(), size: 18, y: 760, bold: true },
+    { text: 'BARBERFLOW SAAS - COMPROBANTE DE FACTURACION', size: 10, y: 740, bold: false },
+    { text: address, size: 9, y: 724, bold: false },
+    { text: '-----------------------------------------------------------------------', size: 10, y: 704, bold: false },
+    { text: `FACTURA Nro: ${invoice.number}`, size: 13, y: 682, bold: true },
+    { text: `Fecha de emision: ${invoice.date}`, size: 10, y: 662, bold: false },
+    { text: `Estado: ${invoice.status.toUpperCase()}`, size: 10, y: 646, bold: false },
+    { text: `Metodo de pago: ${invoice.paymentMethod}`, size: 10, y: 630, bold: false },
+    { text: `Cliente: ${invoice.clientName}`, size: 11, y: 604, bold: true },
+    { text: '-----------------------------------------------------------------------', size: 10, y: 584, bold: false },
+    { text: 'DESCRIPCION DEL SERVICIO / PRODUCTO                             IMPORTE', size: 10, y: 564, bold: true },
+    { text: `${invoice.concept.slice(0, 48).padEnd(50, ' ')}        S/ ${invoice.amount.toFixed(2)}`, size: 10, y: 540, bold: false },
+    { text: '-----------------------------------------------------------------------', size: 10, y: 516, bold: false },
+    { text: `SUBTOTAL:                                                 S/ ${(invoice.amount / 1.18).toFixed(2)}`, size: 10, y: 494, bold: false },
+    { text: `IGV (18%):                                                S/ ${(invoice.amount - invoice.amount / 1.18).toFixed(2)}`, size: 10, y: 478, bold: false },
+    { text: `TOTAL A PAGAR:                                            S/ ${invoice.amount.toFixed(2)}`, size: 13, y: 454, bold: true },
+    { text: 'Gracias por confiar en nosotros. Generado con BarberFlow OS.', size: 9, y: 400, bold: false },
+  ];
+
+  const streamOps = lines
+    .map(
+      (l) =>
+        `BT /${l.bold ? 'F2' : 'F1'} ${l.size} Tf 50 ${l.y} Td (${sanitizePdfText(l.text)}) Tj ET`
+    )
+    .join('\n');
+
+  const objects: string[] = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj',
+    `4 0 obj << /Length ${streamOps.length} >> stream\n${streamOps}\nendstream endobj`,
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj',
+    '6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> endobj',
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj + '\n';
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+  const blob = new Blob([pdf], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${invoice.number}-${invoice.clientName.replace(/\s+/g, '_')}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ============================================================================
+// HELPER COMPONENTS
+// ============================================================================
+
+function formatPEN(val: number): string {
+  return `S/ ${val.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function StatusBadge({ status }: { status: BookingStatus | InvoiceStatus }) {
+  const styles: Record<string, string> = {
+    Confirmada: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    Pagada: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    Pendiente: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+    Completada: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+    Vencida: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+  };
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles[status] || 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {status}
+    </span>
+  );
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label || 'Alternar'}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${
+        checked ? 'bg-yellow-500 border-yellow-400' : 'bg-zinc-800 border-zinc-700'
+      }`}
+    >
+      <span
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-zinc-950 shadow transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
+function KpiCard({
+  title,
+  value,
+  delta,
+  positive = true,
+  icon: Icon,
+  subtitle,
+}: {
+  title: string;
+  value: string;
+  delta?: string;
+  positive?: boolean;
+  icon: React.ElementType;
+  subtitle?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 transition-colors hover:border-yellow-500/30">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">{title}</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-100">{value}</p>
+        </div>
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-yellow-500/20 bg-yellow-500/10 text-yellow-400">
+          <Icon className="h-5 w-5" />
+        </div>
+      </div>
+      <div className="mt-3 flex items-center gap-2 text-xs">
+        {delta && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${
+              positive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+            }`}
+          >
+            <TrendingUp className="h-3 w-3" />
+            {delta}
+          </span>
+        )}
+        {subtitle && <span className="text-zinc-500">{subtitle}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MAIN APPLICATION
+// ============================================================================
+
+
+async function apiCall(url: string, method: string, body?: Record<string, unknown>) {
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export default function App() {
+  // Auth state
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginEmail, setLoginEmail] = useState('admin@barberflow.pe');
+  const [loginPassword, setLoginPassword] = useState('Barber2026!');
+  const [registerName, setRegisterName] = useState('');
+  const [registerShop, setRegisterShop] = useState('');
+  const [currentUser, setCurrentUser] = useState({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño' });
+
+  // Multi-barbershop tenant state
+  const [tenants, setTenants] = useState<BarbershopTenant[]>(TENANTS);
+  const [activeTenantId, setActiveTenantId] = useState<string>(TENANTS[0].id);
+  const activeTenant = useMemo(
+    () => tenants.find((t) => t.id === activeTenantId) || tenants[0],
+    [tenants, activeTenantId]
+  );
+
+  // Navigation & UI state
+  const [section, setSection] = useState<NavSection>('dashboard');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type?: 'ok' | 'info' } | null>(null);
+
+  // Domain Data State (with localStorage persistence for AI config)
+  const [services, setServices] = useState<CutService[]>(INITIAL_SERVICES);
+  const [barbers, setBarbers] = useState<Barber[]>(INITIAL_BARBERS);
+  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
+  const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
+  const [invoices, setInvoices] = useState<Invoice[]>(INITIAL_INVOICES);
+  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [cart, setCart] = useState<CartItem[]>([{ productId: 'p-1', qty: 1 }]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [socials, setSocials] = useState<SocialLink[]>(INITIAL_SOCIALS);
+  const [campaigns, setCampaigns] = useState<MarketingCampaign[]>(INITIAL_CAMPAIGNS);
+
+  const [agentConfig, setAgentConfig] = useState<AgentConfig>(() => {
+    try {
+      const saved = localStorage.getItem('barberflow_agent_config_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return INITIAL_AGENT;
+  });
+
+  // Section-specific UI states
+  const [bookingFilter, setBookingFilter] = useState<'Todas' | BookingStatus>('Todas');
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [newBooking, setNewBooking] = useState({
+    clientId: INITIAL_CLIENTS[0].id,
+    barberId: INITIAL_BARBERS[0].id,
+    serviceId: INITIAL_SERVICES[1].id,
+    date: '2026-12-24',
+    time: '16:00',
+  });
+
+  // Calendar state (December 2026)
+  const [calYear, setCalYear] = useState(2026);
+  const [calMonth, setCalMonth] = useState(11); // 0-indexed (11 = Dic)
+  const [selectedDay, setSelectedDay] = useState('2026-12-24');
+
+  // Catalog modal state
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [serviceForm, setServiceForm] = useState<{
+    name: string;
+    category: CutService['category'];
+    price: string;
+    durationMin: string;
+    description: string;
+  }>({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '' });
+
+  // Store state
+  const [storeTab, setStoreTab] = useState<'tienda' | 'admin'>('tienda');
+  const [storeCategory, setStoreCategory] = useState<'Todos' | Product['category']>('Todos');
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productForm, setProductForm] = useState<{
+    name: string;
+    category: Product['category'];
+    price: string;
+    stock: string;
+    description: string;
+  }>({ name: '', category: 'Cabello', price: '45', stock: '15', description: '' });
+
+  // Social links state
+  const [copiedBioLink, setCopiedBioLink] = useState(false);
+  const [newSocialModal, setNewSocialModal] = useState(false);
+  const [socialForm, setSocialForm] = useState<{
+    platform: SocialLink['platform'];
+    label: string;
+    handle: string;
+    url: string;
+  }>({ platform: 'Web', label: 'Reserva Directa', handle: 'barberflow.pe/royal-cut', url: 'https://barberflow.pe/royal-cut' });
+
+  // Team tab
+  const [teamTab, setTeamTab] = useState<'equipo' | 'asistencia' | 'comisiones'>('equipo');
+
+  // Billing state
+  const [billingTab, setBillingTab] = useState<'facturas' | 'reportes'>('facturas');
+  const [invoiceFilter, setInvoiceFilter] = useState<'Todas' | InvoiceStatus>('Todas');
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [invoiceForm, setInvoiceForm] = useState<{
+    clientName: string;
+    concept: string;
+    amount: string;
+    paymentMethod: PaymentMethod;
+    status: InvoiceStatus;
+  }>({
+    clientName: INITIAL_CLIENTS[0].name,
+    concept: 'Combo Completo VIP',
+    amount: '85',
+    paymentMethod: 'Tarjeta',
+    status: 'Pagada',
+  });
+
+  // Clients CRM state
+  const [clientQuery, setClientQuery] = useState('');
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientForm, setClientForm] = useState({ name: '', email: '', phone: '' });
+
+  // AI Agent state
+  const [aiTab, setAiTab] = useState<'config' | 'preview' | 'stats'>('config');
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [newAiServiceName, setNewAiServiceName] = useState('');
+  const [newAiServicePrice, setNewAiServicePrice] = useState('');
+  const [chatInput, setChatInput] = useState('');
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    {
+      id: 'm1',
+      sender: 'bot',
+      text: INITIAL_AGENT.welcomeMessage.replace('{{nombre_negocio}}', INITIAL_AGENT.businessName),
+      time: '13:10',
+    },
+  ]);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+
+  // Sync authenticated session & Neon PostgreSQL data on mount / tenant switch
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (!active || !me?.authenticated) return;
+        setIsAuthenticated(true);
+        if (me.user) {
+          setCurrentUser({ name: me.user.name, email: me.user.email, role: me.user.role || 'Dueño' });
+        }
+        return fetch(`/api/bootstrap?tenantId=${encodeURIComponent(activeTenantId)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (!active || !data?.dbConnected) return;
+            if (Array.isArray(data.tenants) && data.tenants.length) setTenants(data.tenants);
+            if (Array.isArray(data.services) && data.services.length) setServices(data.services);
+            if (Array.isArray(data.barbers) && data.barbers.length) setBarbers(data.barbers);
+            if (Array.isArray(data.clients) && data.clients.length) setClients(data.clients);
+            if (Array.isArray(data.bookings)) setBookings(data.bookings);
+            if (Array.isArray(data.products) && data.products.length) setProducts(data.products);
+            if (Array.isArray(data.socials) && data.socials.length) setSocials(data.socials);
+            if (Array.isArray(data.invoices)) setInvoices(data.invoices);
+            if (data.agentConfig) setAgentConfig(data.agentConfig);
+            if (Array.isArray(data.campaigns) && data.campaigns.length) setCampaigns(data.campaigns);
+          });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeTenantId]);
+
+  // Toast helper
+  const showToast = (msg: string, type: 'ok' | 'info' = 'ok') => {
+    setToast({ msg, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages, aiTab]);
+
+  // Keep AI business name synced when switching tenant
+  const handleSwitchTenant = (id: string) => {
+    setActiveTenantId(id);
+    const found = tenants.find((t) => t.id === id);
+    if (found) {
+      setAgentConfig((prev) => ({ ...prev, businessName: found.name, address: found.city }));
+      showToast(`Cambiaste a ${found.name}`, 'info');
+    }
+  };
+
+  // ============================================================================
+  // COMPUTED METRICS
+  // ============================================================================
+
+  const filteredBookings = useMemo(
+    () => (bookingFilter === 'Todas' ? bookings : bookings.filter((b) => b.status === bookingFilter)),
+    [bookings, bookingFilter]
+  );
+
+  const filteredInvoices = useMemo(
+    () => (invoiceFilter === 'Todas' ? invoices : invoices.filter((i) => i.status === invoiceFilter)),
+    [invoices, invoiceFilter]
+  );
+
+  const filteredClients = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q)
+    );
+  }, [clients, clientQuery]);
+
+  const billingStats = useMemo(() => {
+    const today = '2026-12-24';
+    const todayTotal = invoices.filter((i) => i.date === today && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const paidTotal = invoices.filter((i) => i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const pendingTotal = invoices.filter((i) => i.status !== 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const grandTotal = invoices.reduce((a, b) => a + b.amount, 0);
+    return { todayTotal, paidTotal, pendingTotal, grandTotal };
+  }, [invoices]);
+
+  const teamStats = useMemo(() => {
+    const active = barbers.filter((b) => b.attendance !== 'Descanso').length;
+    const avgRating = barbers.length ? barbers.reduce((a, b) => a + b.rating, 0) / barbers.length : 0;
+    const revToday = barbers.reduce((a, b) => a + b.revenueToday, 0);
+    const commToday = barbers.reduce((a, b) => a + (b.revenueToday * b.commissionPct) / 100, 0);
+    return { active, avgRating, revToday, commToday };
+  }, [barbers]);
+
+  const clientStats = useMemo(() => {
+    const total = clients.length;
+    const visitsMonth = clients.reduce((a, b) => a + Math.min(b.visits, 3), 0);
+    const avgSpend = total ? clients.reduce((a, b) => a + b.totalSpent, 0) / total : 0;
+    const avgRating = total ? clients.reduce((a, b) => a + b.rating, 0) / total : 0;
+    return { total, visitsMonth, avgSpend, avgRating };
+  }, [clients]);
+
+  const cartDetails = useMemo(() => {
+    const items = cart
+      .map((ci) => {
+        const prod = products.find((p) => p.id === ci.productId);
+        return prod ? { ...ci, product: prod, subtotal: prod.price * ci.qty } : null;
+      })
+      .filter(Boolean) as Array<CartItem & { product: Product; subtotal: number }>;
+    const count = items.reduce((a, b) => a + b.qty, 0);
+    const total = items.reduce((a, b) => a + b.subtotal, 0);
+    return { items, count, total };
+  }, [cart, products]);
+
+  const paymentBreakdown = useMemo(() => {
+    const map: Record<string, number> = { Tarjeta: 0, Efectivo: 0, Transferencia: 0, Stripe: 0 };
+    invoices.forEach((inv) => {
+      if (inv.status === 'Pagada') map[inv.paymentMethod] = (map[inv.paymentMethod] || 0) + inv.amount;
+    });
+    return Object.entries(map).map(([name, value]) => ({ name, value }));
+  }, [invoices]);
+
+  // ============================================================================
+  // HANDLERS
+  // ============================================================================
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginEmail.trim() || !loginPassword.trim()) {
+      showToast('Ingresa tu correo y contraseña.', 'info');
+      return;
+    }
+    setCurrentUser({
+      name: authMode === 'register' && registerName.trim() ? registerName.trim() : 'Administrador',
+      email: loginEmail.trim(),
+      role: 'Dueño',
+    });
+    if (authMode === 'register' && registerShop.trim()) {
+      const newTenant: BarbershopTenant = {
+        id: `t-${Date.now()}`,
+        name: registerShop.trim(),
+        slug: registerShop.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        city: 'Lima, Perú',
+        plan: 'PRO',
+      };
+      setTenants((prev) => [newTenant, ...prev]);
+      setActiveTenantId(newTenant.id);
+      setAgentConfig((prev) => ({ ...prev, businessName: newTenant.name }));
+    }
+    void apiCall(authMode === 'register' ? '/api/auth/register' : '/api/auth/login', 'POST', {
+      email: loginEmail.trim(),
+      password: loginPassword,
+      name: registerName.trim(),
+      shopName: registerShop.trim(),
+    });
+    setIsAuthenticated(true);
+    showToast('Bienvenido a BarberFlow OS');
+  };
+
+  const handleGoogleLogin = () => {
+    setCurrentUser({ name: 'Carlos Dueño (Google)', email: 'carlos@royalcut.pe', role: 'Dueño' });
+    void apiCall('/api/auth/login', 'POST', { provider: 'google' });
+    setIsAuthenticated(true);
+    showToast('Sesión iniciada con Google');
+  };
+
+  const handleCreateBooking = (e: React.FormEvent) => {
+    e.preventDefault();
+    const client = clients.find((c) => c.id === newBooking.clientId);
+    const barber = barbers.find((b) => b.id === newBooking.barberId);
+    const service = services.find((s) => s.id === newBooking.serviceId);
+    if (!client || !barber || !service) return;
+
+    const created: Booking = {
+      id: `bk-${Date.now()}`,
+      clientId: client.id,
+      clientName: client.name,
+      barberId: barber.id,
+      barberName: barber.name,
+      serviceId: service.id,
+      serviceName: service.name,
+      price: service.price,
+      date: newBooking.date,
+      time: newBooking.time,
+      status: 'Confirmada',
+    };
+    setBookings((prev) => [created, ...prev]);
+    void apiCall('/api/bookings', 'POST', { ...created, tenantId: activeTenantId });
+    setBarbers((prev) =>
+      prev.map((b) =>
+        b.id === barber.id
+          ? { ...b, bookingsToday: b.bookingsToday + 1, revenueToday: b.revenueToday + service.price }
+          : b
+      )
+    );
+    setBookingModalOpen(false);
+    showToast(`Reserva creada para ${client.name} (${newBooking.date} ${newBooking.time})`);
+  };
+
+  const handleBookingStatus = (id: string, status: BookingStatus) => {
+    setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
+    void apiCall('/api/bookings', 'PATCH', { id, status, tenantId: activeTenantId });
+    showToast(`Reserva actualizada a ${status}`);
+  };
+
+  const openNewServiceModal = () => {
+    setEditingServiceId(null);
+    setServiceForm({ name: '', category: 'Cortes', price: '50', durationMin: '35', description: '' });
+    setServiceModalOpen(true);
+  };
+
+  const openEditServiceModal = (s: CutService) => {
+    setEditingServiceId(s.id);
+    setServiceForm({
+      name: s.name,
+      category: s.category,
+      price: String(s.price),
+      durationMin: String(s.durationMin),
+      description: s.description,
+    });
+    setServiceModalOpen(true);
+  };
+
+  const handleSaveService = (e: React.FormEvent) => {
+    e.preventDefault();
+    const priceNum = Math.max(1, Number(serviceForm.price) || 0);
+    const durNum = Math.max(5, Number(serviceForm.durationMin) || 30);
+    if (!serviceForm.name.trim()) return;
+
+    if (editingServiceId) {
+      setServices((prev) =>
+        prev.map((s) =>
+          s.id === editingServiceId
+            ? {
+                ...s,
+                name: serviceForm.name.trim(),
+                category: serviceForm.category,
+                price: priceNum,
+                durationMin: durNum,
+                description: serviceForm.description.trim() || s.description,
+              }
+            : s
+        )
+      );
+      showToast('Corte actualizado en catálogo y Agente IA');
+    } else {
+      const created: CutService = {
+        id: `srv-${Date.now()}`,
+        name: serviceForm.name.trim(),
+        category: serviceForm.category,
+        price: priceNum,
+        durationMin: durNum,
+        description: serviceForm.description.trim() || 'Servicio profesional de barbería con acabado premium.',
+        active: true,
+        accent: 'from-amber-500/20 to-yellow-500/5',
+      };
+      setServices((prev) => [created, ...prev]);
+      void apiCall('/api/services', 'POST', { ...created, tenantId: activeTenantId });
+      showToast(`"${created.name}" agregado al catálogo`);
+    }
+    setServiceModalOpen(false);
+  };
+
+  const handleDeleteService = (id: string) => {
+    setServices((prev) => prev.filter((s) => s.id !== id));
+    void apiCall(`/api/services?id=${encodeURIComponent(id)}&tenantId=${encodeURIComponent(activeTenantId)}`, 'DELETE');
+    showToast('Servicio eliminado del catálogo', 'info');
+  };
+
+  const handleAddToCart = (productId: string) => {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod || prod.stock <= 0) return;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === productId);
+      if (existing) {
+        if (existing.qty >= prod.stock) return prev;
+        return prev.map((i) => (i.productId === productId ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { productId, qty: 1 }];
+    });
+    showToast(`${prod.name} añadido al carrito`);
+  };
+
+  const handleCartQty = (productId: string, delta: number) => {
+    const prod = products.find((p) => p.id === productId);
+    setCart((prev) =>
+      prev
+        .map((i) => {
+          if (i.productId !== productId) return i;
+          const next = i.qty + delta;
+          if (prod && next > prod.stock) return i;
+          return { ...i, qty: next };
+        })
+        .filter((i) => i.qty > 0)
+    );
+  };
+
+  const handleCheckoutCart = () => {
+    if (!cartDetails.items.length) return;
+    // Deduct stock
+    setProducts((prev) =>
+      prev.map((p) => {
+        const bought = cartDetails.items.find((ci) => ci.productId === p.id);
+        return bought ? { ...p, stock: Math.max(0, p.stock - bought.qty) } : p;
+      })
+    );
+    // Generate invoice
+    const nextNum = `FAC-${String(invoices.length + 1).padStart(4, '0')}`;
+    const concept = cartDetails.items.map((i) => `${i.qty}x ${i.product.name}`).join(', ');
+    const newInv: Invoice = {
+      id: `inv-${Date.now()}`,
+      number: nextNum,
+      clientName: 'Venta Tienda Online',
+      date: '2026-12-24',
+      amount: cartDetails.total,
+      status: 'Pagada',
+      paymentMethod: 'Stripe',
+      concept,
+    };
+    setInvoices((prev) => [newInv, ...prev]);
+    void apiCall('/api/products', 'POST', { action: 'checkout', tenantId: activeTenantId, items: cart, total: newInv.amount, concept: newInv.concept, invoiceNumber: newInv.number });
+    setCart([]);
+    setCartOpen(false);
+    showToast(`Compra completada (${formatPEN(newInv.amount)}) · Factura ${nextNum} generada`);
+  };
+
+  const handleCreateProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!productForm.name.trim()) return;
+    const created: Product = {
+      id: `p-${Date.now()}`,
+      name: productForm.name.trim(),
+      category: productForm.category,
+      price: Math.max(1, Number(productForm.price) || 0),
+      stock: Math.max(0, Math.trunc(Number(productForm.stock) || 0)),
+      description: productForm.description.trim() || 'Producto oficial de cuidado masculino.',
+      active: true,
+      tag: 'Nuevo',
+    };
+    setProducts((prev) => [created, ...prev]);
+    void apiCall('/api/products', 'POST', { ...created, tenantId: activeTenantId });
+    setProductModalOpen(false);
+    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '' });
+    showToast(`Producto "${created.name}" publicado en tienda`);
+  };
+
+  const handleCreateInvoice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
+    const nextNum = `FAC-${String(invoices.length + 1).padStart(4, '0')}`;
+    const created: Invoice = {
+      id: `inv-${Date.now()}`,
+      number: nextNum,
+      clientName: invoiceForm.clientName.trim() || 'Cliente General',
+      date: '2026-12-24',
+      amount: amountNum,
+      status: invoiceForm.status,
+      paymentMethod: invoiceForm.paymentMethod,
+      concept: invoiceForm.concept.trim() || 'Servicios de Barbería',
+    };
+    setInvoices((prev) => [created, ...prev]);
+    void apiCall('/api/invoices', 'POST', { ...created, tenantId: activeTenantId });
+    setInvoiceModalOpen(false);
+    showToast(`Factura ${nextNum} creada`);
+  };
+
+  const handleCreateClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientForm.name.trim()) return;
+    const created: Client = {
+      id: `c-${Date.now()}`,
+      name: clientForm.name.trim(),
+      email: clientForm.email.trim() || 'cliente@correo.com',
+      phone: clientForm.phone.trim() || '+51 900 000 000',
+      visits: 1,
+      lastVisit: '2026-12-24',
+      totalSpent: 0,
+      rating: 5.0,
+    };
+    setClients((prev) => [created, ...prev]);
+    void apiCall('/api/clients', 'POST', { ...created, tenantId: activeTenantId });
+    setClientModalOpen(false);
+    setClientForm({ name: '', email: '', phone: '' });
+    showToast(`Cliente ${created.name} registrado en CRM`);
+  };
+
+  const handleSaveAgentConfig = () => {
+    try {
+      localStorage.setItem('barberflow_agent_config_v1', JSON.stringify(agentConfig));
+    } catch {}
+    setChatMessages([
+      {
+        id: `m-${Date.now()}`,
+        sender: 'bot',
+        text: agentConfig.welcomeMessage.replace(/\{\{nombre_negocio\}\}/g, agentConfig.businessName),
+        time: 'Ahora',
+      },
+    ]);
+    void apiCall('/api/agent', 'POST', { ...agentConfig, tenantId: activeTenantId });
+    setWebhookModalOpen(true);
+    showToast('Configuración del Agente de IA guardada en Neon y enviada a n8n');
+  };
+
+  const handleCopyText = (text: string, onDone: () => void) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onDone).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        onDone();
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      onDone();
+    }
+  };
+
+  const generateBotReply = (userText: string): string => {
+    const q = userText.toLowerCase();
+    const activeSrv = services.filter((s) => s.active);
+    const tonePrefix =
+      agentConfig.tone === 'Profesional'
+        ? 'Con mucho gusto.'
+        : agentConfig.tone === 'Casual'
+        ? '¡De una, bro!'
+        : '¡Claro que sí!';
+
+    if (q.includes('precio') || q.includes('corte') || q.includes('servicio') || q.includes('carta') || q.includes('cuanto')) {
+      if (!agentConfig.capabilities.answerPrices) {
+        return 'Por ahora un asesor te compartirá nuestra lista de precios actualizada en un momento.';
+      }
+      const list = activeSrv.map((s) => `• ${s.name}: S/ ${s.price} (${s.durationMin} min)`).join('\n');
+      return `${tonePrefix} Estos son nuestros servicios activos en ${agentConfig.businessName}:\n${list}\n\n¿Te reservo alguno?`;
+    }
+    if (q.includes('hora') || q.includes('abierto') || q.includes('direccion') || q.includes('donde') || q.includes('ubica')) {
+      return `${tonePrefix} Atendemos de ${agentConfig.openTime} a ${agentConfig.closeTime} en ${agentConfig.address}.`;
+    }
+    if (q.includes('reserv') || q.includes('turno') || q.includes('cita') || q.includes('agend')) {
+      if (!agentConfig.capabilities.bookAppointments) {
+        return 'Para confirmar tu turno te derivaré con recepción ahora mismo.';
+      }
+      const avail = barbers.filter((b) => b.status === 'Disponible').map((b) => b.name).join(', ') || barbers[0]?.name;
+      return `${tonePrefix} Tenemos disponibilidad hoy con ${avail} a las 14:30, 16:00 y 17:30. Dime qué servicio y horario prefieres y te envío el recordatorio automático.`;
+    }
+    if (q.includes('humano') || q.includes('persona') || q.includes('asesor') || q.includes('reclamo')) {
+      return agentConfig.capabilities.handoffHuman
+        ? 'Entendido, acabo de derivar tu conversación a un barbero/encargado humano. Te escribirán en menos de 2 minutos.'
+        : 'Estoy aquí para ayudarte con precios, horarios y turnos disponibles.';
+    }
+    return `${tonePrefix} En ${agentConfig.businessName} podemos ayudarte con precios de cortes, horarios (${agentConfig.openTime}–${agentConfig.closeTime}) o agendar tu próximo turno. ¿Qué necesitas?`;
+  };
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const txt = chatInput.trim();
+    if (!txt) return;
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, sender: 'user', text: txt, time: timeStr };
+    const botMsg: ChatMessage = { id: `b-${Date.now() + 1}`, sender: 'bot', text: generateBotReply(txt), time: timeStr };
+    setChatMessages((prev) => [...prev, userMsg, botMsg]);
+    setChatInput('');
+  };
+
+  const webhookPayload = useMemo(
+    () => ({
+      tenant: activeTenant.slug,
+      endpoint: `https://api.barberflow.app/v1/webhooks/agent/${activeTenant.slug}`,
+      channels: ['whatsapp_cloud_api', 'instagram_dm'],
+      business: {
+        name: agentConfig.businessName,
+        description: agentConfig.description,
+        address: agentConfig.address,
+        hours: { open: agentConfig.openTime, close: agentConfig.closeTime },
+      },
+      agent: {
+        tone: agentConfig.tone,
+        welcomeMessage: agentConfig.welcomeMessage,
+        capabilities: agentConfig.capabilities,
+      },
+      services: services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, price: s.price, durationMin: s.durationMin })),
+    }),
+    [activeTenant.slug, agentConfig, services]
+  );
+
+  // ============================================================================
+  // CALENDAR CALCULATIONS
+  // ============================================================================
+
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const calendarDays = useMemo(() => {
+    const firstDay = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
+    const offset = firstDay === 0 ? 6 : firstDay - 1; // Monday-first
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const cells: Array<{ dateStr: string | null; dayNum: number | null }> = [];
+    for (let i = 0; i < offset; i++) cells.push({ dateStr: null, dayNum: null });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const mStr = String(calMonth + 1).padStart(2, '0');
+      const dStr = String(d).padStart(2, '0');
+      cells.push({ dateStr: `${calYear}-${mStr}-${dStr}`, dayNum: d });
+    }
+    return cells;
+  }, [calYear, calMonth]);
+
+  const bookingsByDate = useMemo(() => {
+    const map: Record<string, Booking[]> = {};
+    bookings.forEach((b) => {
+      if (!map[b.date]) map[b.date] = [];
+      map[b.date].push(b);
+    });
+    return map;
+  }, [bookings]);
+
+  // ============================================================================
+  // LOGIN VIEW (/login)
+  // ============================================================================
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-8 shadow-2xl shadow-black/60">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-yellow-500 text-zinc-950 shadow-lg shadow-yellow-500/20">
+              <Scissors className="h-7 w-7" />
+            </div>
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">BarberFlow</h1>
+            <p className="mt-1 text-sm text-zinc-400">Sistema de gestión profesional</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="mt-7 space-y-4">
+            {authMode === 'register' && (
+              <>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-300">Tu nombre</label>
+                  <input
+                    type="text"
+                    value={registerName}
+                    onChange={(e) => setRegisterName(e.target.value)}
+                    placeholder="Ej. Javier Ramírez"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-300">Nombre de tu barbería</label>
+                  <input
+                    type="text"
+                    value={registerShop}
+                    onChange={(e) => setRegisterShop(e.target.value)}
+                    placeholder="Ej. Crown Barber Studio"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">Correo electrónico</label>
+              <input
+                type="email"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="admin@barberflow.pe"
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">Contraseña</label>
+              <input
+                type="password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors cursor-pointer"
+            >
+              {authMode === 'login' ? 'Iniciar sesión' : 'Crear cuenta y entrar'}
+            </button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#27272A]" />
+            <span className="text-xs text-zinc-500">o continúa con</span>
+            <div className="h-px flex-1 bg-[#27272A]" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#27272A] bg-[#121215] hover:bg-zinc-800/80 px-4 py-2.5 text-sm font-medium text-zinc-200 transition-colors cursor-pointer"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24">
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+            </svg>
+            Continuar con Google
+          </button>
+
+          <p className="mt-6 text-center text-xs text-zinc-400">
+            {authMode === 'login' ? '¿Aún no tienes cuenta?' : '¿Ya tienes una barbería registrada?'}{' '}
+            <button
+              type="button"
+              onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
+              className="font-semibold text-yellow-400 hover:text-yellow-300 cursor-pointer"
+            >
+              {authMode === 'login' ? 'Crear cuenta' : 'Iniciar sesión'}
+            </button>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // SIDEBAR & HEADER METADATA
+  // ============================================================================
+
+  const mainNav: Array<{ id: NavSection; label: string; icon: React.ElementType; badge?: string }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'reservas', label: 'Reservas', icon: CalendarDays, badge: String(bookings.filter((b) => b.status === 'Pendiente').length || '') },
+    { id: 'calendario', label: 'Calendario', icon: Calendar },
+    { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors },
+    { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '' },
+    { id: 'redes', label: 'Redes Sociales', icon: Share2 },
+    { id: 'equipo', label: 'Equipo', icon: Users },
+    { id: 'facturacion', label: 'Facturación', icon: Receipt },
+    { id: 'clientes', label: 'Clientes', icon: UserCheck },
+  ];
+
+  const proNav: Array<{ id: NavSection; label: string; icon: React.ElementType }> = [
+    { id: 'agente-ia', label: 'Agente de IA', icon: Bot },
+    { id: 'marketing', label: 'Marketing', icon: Megaphone },
+  ];
+
+  const sectionMeta: Record<NavSection, { title: string; subtitle: string; ctaLabel?: string; onCta?: () => void }> = {
+    dashboard: { title: 'Dashboard', subtitle: `Resumen operativo de ${activeTenant.name}`, ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
+    reservas: { title: 'Reservas', subtitle: 'Gestiona turnos, confirmaciones y agenda diaria', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
+    calendario: { title: 'Calendario', subtitle: 'Vista mensual interactiva de turnos agendados', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
+    catalogo: { title: 'Catálogo de Cortes', subtitle: 'Administra servicios, precios y duración en tiempo real', ctaLabel: '+ Nuevo Corte', onCta: openNewServiceModal },
+    tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos de barbería', ctaLabel: '+ Nuevo Producto', onCta: () => setProductModalOpen(true) },
+    redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
+    equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, asistencia diaria y comisiones', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
+    facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
+    clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
+    'agente-ia': { title: 'Agente de IA', subtitle: 'Responde clientes de WhatsApp e Instagram automáticamente', ctaLabel: 'Guardar configuración', onCta: handleSaveAgentConfig },
+    marketing: { title: 'Marketing', subtitle: 'Campañas automatizadas y cupones de fidelización' },
+  };
+
+  const currentMeta = sectionMeta[section];
+
+  const renderSocialIcon = (platform: SocialLink['platform']) => {
+    switch (platform) {
+      case 'Instagram': return <Instagram className="h-4 w-4 text-pink-400" />;
+      case 'Facebook': return <Facebook className="h-4 w-4 text-blue-400" />;
+      case 'YouTube': return <Youtube className="h-4 w-4 text-red-400" />;
+      case 'WhatsApp': return <MessageCircle className="h-4 w-4 text-emerald-400" />;
+      case 'Google Maps': return <MapPin className="h-4 w-4 text-amber-400" />;
+      case 'TikTok': return <Sparkles className="h-4 w-4 text-cyan-400" />;
+      default: return <Globe className="h-4 w-4 text-yellow-400" />;
+    }
+  };
+
+  // ============================================================================
+  // MAIN SHELL
+  // ============================================================================
+
+  return (
+    <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
+      {/* Mobile Sidebar Overlay */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      {/* Fixed Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#27272A] bg-[#121215] transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {/* Brand */}
+        <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
+              <Scissors className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-base font-bold leading-none text-white">BarberFlow</p>
+              <p className="mt-1 text-[11px] text-zinc-400">SaaS Multi-Barbería</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Multi-barbershop selector */}
+        <div className="border-b border-[#27272A] px-4 py-3">
+          <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            <Building2 className="h-3 w-3 text-yellow-500" />
+            Sede activa
+          </label>
+          <select
+            value={activeTenantId}
+            onChange={(e) => handleSwitchTenant(e.target.value)}
+            className="w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-2 text-xs font-medium text-zinc-200 focus:border-yellow-500 focus:outline-none"
+          >
+            {tenants.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            Menú Principal
+          </p>
+          {mainNav.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSection(item.id);
+                  setMobileNavOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30'
+                    : 'text-zinc-400 hover:bg-[#18181B] hover:text-zinc-100 border border-transparent'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className={`h-4 w-4 ${active ? 'text-yellow-400' : 'text-zinc-500'}`} />
+                  {item.label}
+                </span>
+                {item.badge && (
+                  <span className="rounded-full bg-yellow-500/20 px-2 py-0.5 text-[11px] font-bold text-yellow-400">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          <div className="pt-4">
+            <div className="flex items-center justify-between px-2.5 pb-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Automatización
+              </p>
+              <span className="rounded bg-yellow-500 px-1.5 py-0.5 text-[10px] font-bold text-zinc-950">
+                PRO
+              </span>
+            </div>
+            {proNav.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSection(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30'
+                      : 'text-zinc-400 hover:bg-[#18181B] hover:text-zinc-100 border border-transparent'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className={`h-4 w-4 ${active ? 'text-yellow-400' : 'text-yellow-500/70'}`} />
+                    {item.label}
+                  </span>
+                  <span className="rounded border border-yellow-500/30 bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-400">
+                    PRO
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* User Footer */}
+        <div className="border-t border-[#27272A] p-3">
+          <div className="flex items-center justify-between rounded-lg bg-[#18181B] px-3 py-2.5 border border-[#27272A]">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-zinc-200">{currentUser.name}</p>
+              <p className="truncate text-[11px] text-zinc-500">{currentUser.email}</p>
+            </div>
+            <button
+              type="button"
+              title="Cerrar sesión"
+              onClick={() => { void apiCall('/api/auth/logout', 'POST'); setIsAuthenticated(false); }}
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Header */}
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#27272A] bg-[#0B0B0D]/90 px-4 py-3.5 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="rounded-lg border border-[#27272A] bg-[#18181B] p-2 text-zinc-300 lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div>
+              <h2 className="text-lg font-bold text-white sm:text-xl">{currentMeta.title}</h2>
+              <p className="text-xs text-zinc-400">{currentMeta.subtitle}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {section === 'tienda' && (
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className="relative inline-flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#18181B] hover:border-yellow-500/40 px-3.5 py-2 text-xs font-semibold text-zinc-200 cursor-pointer"
+              >
+                <ShoppingCart className="h-4 w-4 text-yellow-400" />
+                Carrito
+                {cartDetails.count > 0 && (
+                  <span className="rounded-full bg-[#EAB308] px-1.5 py-0.5 text-[10px] font-bold text-zinc-950">
+                    {cartDetails.count}
+                  </span>
+                )}
+              </button>
+            )}
+            {currentMeta.ctaLabel && currentMeta.onCta && (
+              <button
+                type="button"
+                onClick={currentMeta.onCta}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 transition-colors cursor-pointer sm:text-sm"
+              >
+                {currentMeta.ctaLabel}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 sm:p-6 space-y-6">
+          {/* ============================================================== */}
+          {/* 1. DASHBOARD                                                   */}
+          {/* ============================================================== */}
+          {section === 'dashboard' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiCard
+                  title="Ingresos del mes"
+                  value={formatPEN(23480 + billingStats.todayTotal)}
+                  delta="+18.4%"
+                  icon={DollarSign}
+                  subtitle="vs. mes anterior"
+                />
+                <KpiCard
+                  title="Reservas de hoy"
+                  value={String(bookings.filter((b) => b.date === '2026-12-24').length)}
+                  delta="+12.5%"
+                  icon={CalendarDays}
+                  subtitle="4 barberos activos"
+                />
+                <KpiCard
+                  title="Clientes totales"
+                  value={String(clients.length + 318)}
+                  delta="+9.2%"
+                  icon={UserCheck}
+                  subtitle="24 nuevos este mes"
+                />
+                <KpiCard
+                  title="Tasa de ocupación"
+                  value="87.5%"
+                  delta="+4.8%"
+                  icon={TrendingUp}
+                  subtitle="Horario pico 16:00–19:00"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                {/* Revenue Line Chart */}
+                <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">Evolución de Ingresos</h3>
+                      <p className="text-xs text-zinc-400">Servicios de barbería + tienda online (últimos 6 meses)</p>
+                    </div>
+                    <span className="rounded-md bg-yellow-500/10 border border-yellow-500/20 px-2 py-1 text-xs font-medium text-yellow-400">
+                      PEN (S/)
+                    </span>
+                  </div>
+                  <div className="relative h-72 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={REVENUE_SERIES}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#27272A" />
+                        <XAxis dataKey="month" stroke="#71717A" fontSize={12} />
+                        <YAxis stroke="#71717A" fontSize={12} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                        />
+                        <Line type="monotone" dataKey="ingresos" name="Servicios (S/)" stroke="#EAB308" strokeWidth={3} dot={{ r: 4, fill: '#FACC15' }} />
+                        <Line type="monotone" dataKey="tienda" name="Tienda Online (S/)" stroke="#38BDF8" strokeWidth={2} dot={{ r: 3, fill: '#38BDF8' }} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Bookings Bar Chart */}
+                <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">Volumen de Reservas por Día</h3>
+                      <p className="text-xs text-zinc-400">Distribución semanal de turnos atendidos</p>
+                    </div>
+                    <span className="text-xs text-zinc-400">Total: 202 turnos</span>
+                  </div>
+                  <div className="relative h-72 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={WEEKLY_BOOKINGS}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#27272A" />
+                        <XAxis dataKey="day" stroke="#71717A" fontSize={12} />
+                        <YAxis stroke="#71717A" fontSize={12} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
+                        />
+                        <Bar dataKey="reservas" name="Reservas" fill="#EAB308" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Summary Row */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                <div className="lg:col-span-2 rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-white">Próximas Reservas de Hoy</h3>
+                    <button
+                      type="button"
+                      onClick={() => setSection('reservas')}
+                      className="text-xs font-medium text-yellow-400 hover:text-yellow-300 cursor-pointer"
+                    >
+                      Ver todas →
+                    </button>
+                  </div>
+                  <div className="space-y-2.5">
+                    {bookings.slice(0, 4).map((b) => (
+                      <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <span className="rounded-md bg-yellow-500/15 px-2.5 py-1 text-xs font-bold text-yellow-400">
+                            {b.time}
+                          </span>
+                          <div>
+                            <p className="text-sm font-medium text-zinc-100">{b.clientName}</p>
+                            <p className="text-xs text-zinc-400">{b.serviceName} · con {b.barberName}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-sm font-semibold text-zinc-200">{formatPEN(b.price)}</span>
+                          <StatusBadge status={b.status} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-white">Accesos Rápidos SaaS</h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSection('catalogo')}
+                      className="flex w-full items-center justify-between rounded-lg border border-[#27272A] bg-[#121215] p-3 text-left hover:border-yellow-500/40 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 text-sm text-zinc-200">
+                        <Scissors className="h-4 w-4 text-yellow-400" />
+                        Catálogo ({services.filter((s) => s.active).length} cortes)
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-zinc-500" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSection('tienda')}
+                      className="flex w-full items-center justify-between rounded-lg border border-[#27272A] bg-[#121215] p-3 text-left hover:border-yellow-500/40 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 text-sm text-zinc-200">
+                        <ShoppingBag className="h-4 w-4 text-yellow-400" />
+                        Tienda ({products.length} productos)
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-zinc-500" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSection('redes')}
+                      className="flex w-full items-center justify-between rounded-lg border border-[#27272A] bg-[#121215] p-3 text-left hover:border-yellow-500/40 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 text-sm text-zinc-200">
+                        <Share2 className="h-4 w-4 text-yellow-400" />
+                        Redes ({socials.filter((s) => s.active).length} activas)
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-zinc-500" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSection('agente-ia')}
+                      className="flex w-full items-center justify-between rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-left hover:bg-yellow-500/15 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 text-sm font-medium text-yellow-300">
+                        <Bot className="h-4 w-4 text-yellow-400" />
+                        Probar Agente de IA
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-yellow-400" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ============================================================== */}
+          {/* 2. RESERVAS                                                    */}
+          {/* ============================================================== */}
+          {section === 'reservas' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#18181B] p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Filter className="h-4 w-4 text-zinc-400 mr-1" />
+                  {(['Todas', 'Confirmada', 'Pendiente', 'Completada'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setBookingFilter(st)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        bookingFilter === st
+                          ? 'bg-[#EAB308] text-zinc-950'
+                          : 'bg-[#121215] text-zinc-400 border border-[#27272A] hover:text-zinc-100'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+                {bookingFilter !== 'Todas' && (
+                  <button
+                    type="button"
+                    onClick={() => setBookingFilter('Todas')}
+                    className="text-xs font-medium text-zinc-400 hover:text-yellow-400 cursor-pointer"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3.5">Cliente</th>
+                      <th className="px-4 py-3.5">Barbero</th>
+                      <th className="px-4 py-3.5">Fecha / Hora</th>
+                      <th className="px-4 py-3.5">Servicio</th>
+                      <th className="px-4 py-3.5">Precio</th>
+                      <th className="px-4 py-3.5">Estado</th>
+                      <th className="px-4 py-3.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#27272A]">
+                    {filteredBookings.map((b) => (
+                      <tr key={b.id} className="hover:bg-zinc-900/50">
+                        <td className="px-4 py-3.5 font-medium text-zinc-100">{b.clientName}</td>
+                        <td className="px-4 py-3.5 text-zinc-300">{b.barberName}</td>
+                        <td className="px-4 py-3.5 text-zinc-300">
+                          <span className="font-mono text-xs">{b.date}</span> · <span className="text-yellow-400 font-semibold">{b.time}</span>
+                        </td>
+                        <td className="px-4 py-3.5 text-zinc-300">{b.serviceName}</td>
+                        <td className="px-4 py-3.5 font-semibold text-zinc-100">{formatPEN(b.price)}</td>
+                        <td className="px-4 py-3.5">
+                          <StatusBadge status={b.status} />
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {b.status !== 'Confirmada' && b.status !== 'Completada' && (
+                              <button
+                                type="button"
+                                onClick={() => handleBookingStatus(b.id, 'Confirmada')}
+                                className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                              >
+                                Confirmar
+                              </button>
+                            )}
+                            {b.status !== 'Completada' && (
+                              <button
+                                type="button"
+                                onClick={() => handleBookingStatus(b.id, 'Completada')}
+                                className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-xs font-medium text-sky-400 hover:bg-sky-500/20 cursor-pointer"
+                              >
+                                Completar
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredBookings.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-zinc-500">
+                          No hay reservas con el filtro seleccionado.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 3. CALENDARIO                                                  */}
+          {/* ============================================================== */}
+          {section === 'calendario' && (
+            <div className="space-y-6">
+              <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <h3 className="text-base font-bold text-white">
+                    {monthNames[calMonth]} {calYear}
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (calMonth === 0) {
+                          setCalMonth(11);
+                          setCalYear((y) => y - 1);
+                        } else setCalMonth((m) => m - 1);
+                      }}
+                      className="rounded-lg border border-[#27272A] bg-[#121215] p-2 text-zinc-300 hover:border-yellow-500/40 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalYear(2026);
+                        setCalMonth(11);
+                        setSelectedDay('2026-12-24');
+                      }}
+                      className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-yellow-400 cursor-pointer"
+                    >
+                      Hoy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (calMonth === 11) {
+                          setCalMonth(0);
+                          setCalYear((y) => y + 1);
+                        } else setCalMonth((m) => m + 1);
+                      }}
+                      className="rounded-lg border border-[#27272A] bg-[#121215] p-2 text-zinc-300 hover:border-yellow-500/40 cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold text-zinc-500 pb-2">
+                  {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => (
+                    <div key={d}>{d}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-2">
+                  {calendarDays.map((cell, idx) => {
+                    if (!cell.dateStr) return <div key={`empty-${idx}`} className="h-16 sm:h-20 rounded-lg bg-[#121215]/40" />;
+                    const dayBookings = bookingsByDate[cell.dateStr] || [];
+                    const isSelected = selectedDay === cell.dateStr;
+                    return (
+                      <button
+                        key={cell.dateStr}
+                        type="button"
+                        onClick={() => setSelectedDay(cell.dateStr!)}
+                        className={`flex h-16 sm:h-20 flex-col items-start justify-between rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-yellow-500 bg-yellow-500/15'
+                            : 'border-[#27272A] bg-[#121215] hover:border-zinc-600'
+                        }`}
+                      >
+                        <span className={`text-xs font-bold ${isSelected ? 'text-yellow-400' : 'text-zinc-200'}`}>
+                          {cell.dayNum}
+                        </span>
+                        {dayBookings.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500/20 px-2 py-0.5 text-[10px] font-bold text-yellow-400">
+                            {dayBookings.length} {dayBookings.length === 1 ? 'turno' : 'turnos'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selected Day Agenda */}
+              <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Reservas del {selectedDay}</h3>
+                    <p className="text-xs text-zinc-400">
+                      {(bookingsByDate[selectedDay] || []).length} turno(s) programados para esta fecha
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewBooking((prev) => ({ ...prev, date: selectedDay }));
+                      setBookingModalOpen(true);
+                    }}
+                    className="rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-1.5 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/20 cursor-pointer"
+                  >
+                    + Agendar este día
+                  </button>
+                </div>
+
+                {(bookingsByDate[selectedDay] || []).length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[#27272A] py-8 text-center text-sm text-zinc-500">
+                    No hay turnos agendados para el {selectedDay}.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {(bookingsByDate[selectedDay] || [])
+                      .slice()
+                      .sort((a, b) => a.time.localeCompare(b.time))
+                      .map((b) => (
+                        <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#27272A] bg-[#121215] px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-1.5 rounded-md bg-yellow-500/15 px-2.5 py-1.5 text-xs font-bold text-yellow-400">
+                              <Clock className="h-3.5 w-3.5" />
+                              {b.time}
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-zinc-100">{b.clientName}</p>
+                              <p className="text-xs text-zinc-400">
+                                {b.serviceName} · Barbero: <span className="text-zinc-200">{b.barberName}</span>
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm font-bold text-zinc-200">{formatPEN(b.price)}</span>
+                            <StatusBadge status={b.status} />
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 4. CATÁLOGO DE CORTES (ADMINISTRABLE)                          */}
+          {/* ============================================================== */}
+          {section === 'catalogo' && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {services.map((srv) => (
+                <div
+                  key={srv.id}
+                  className={`flex flex-col justify-between rounded-xl border bg-[#18181B] overflow-hidden transition-colors ${
+                    srv.active ? 'border-[#27272A] hover:border-yellow-500/40' : 'border-zinc-800/70 opacity-65'
+                  }`}
+                >
+                  <div className={`bg-gradient-to-br ${srv.accent} border-b border-[#27272A] p-5`}>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-md bg-black/40 border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-200">
+                        {srv.category}
+                      </span>
+                      {srv.popular && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
+                          <Star className="h-3 w-3 fill-current" /> Popular
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-4 text-lg font-bold text-white">{srv.name}</h3>
+                    <p className="mt-1 text-xs text-zinc-300 leading-relaxed">{srv.description}</p>
+                  </div>
+
+                  <div className="p-5 flex flex-col gap-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-2xl font-bold text-yellow-400">{formatPEN(srv.price)}</p>
+                        <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3.5 w-3.5" /> {srv.durationMin} min
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-zinc-400">{srv.active ? 'Visible' : 'Oculto'}</span>
+                        <ToggleSwitch
+                          checked={srv.active}
+                          label={`Activar ${srv.name}`}
+                          onChange={(next) => {
+                            setServices((prev) => prev.map((x) => (x.id === srv.id ? { ...x, active: next } : x)));
+                            showToast(`${srv.name} ${next ? 'activado' : 'ocultado'}`);
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 border-t border-[#27272A] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => openEditServiceModal(srv)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#27272A] bg-[#121215] py-2 text-xs font-semibold text-zinc-200 hover:border-yellow-500/40 cursor-pointer"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBooking((prev) => ({ ...prev, serviceId: srv.id }));
+                          setBookingModalOpen(true);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-yellow-500/15 border border-yellow-500/30 py-2 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/25 cursor-pointer"
+                      >
+                        <CalendarDays className="h-3.5 w-3.5" /> Reservar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteService(srv.id)}
+                        className="rounded-lg border border-[#27272A] bg-[#121215] p-2 text-zinc-400 hover:text-rose-400 hover:border-rose-500/30 cursor-pointer"
+                        title="Eliminar"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 5. TIENDA ONLINE (PRODUCTOS DE BARBERÍA)                       */}
+          {/* ============================================================== */}
+          {section === 'tienda' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#18181B] p-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStoreTab('tienda')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                      storeTab === 'tienda' ? 'bg-[#EAB308] text-zinc-950' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Vista Tienda Online
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStoreTab('admin')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                      storeTab === 'admin' ? 'bg-[#EAB308] text-zinc-950' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Administrar Inventario ({products.length})
+                  </button>
+                </div>
+
+                {storeTab === 'tienda' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['Todos', 'Cabello', 'Barba', 'Afeitado', 'Accesorios'] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setStoreCategory(cat)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                          storeCategory === cat
+                            ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/40'
+                            : 'bg-[#121215] text-zinc-400 border border-[#27272A]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {storeTab === 'tienda' ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {products
+                    .filter((p) => p.active && (storeCategory === 'Todos' || p.category === storeCategory))
+                    .map((p) => (
+                      <div key={p.id} className="flex flex-col justify-between rounded-xl border border-[#27272A] bg-[#18181B] p-5 hover:border-yellow-500/40 transition-colors">
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="rounded-md bg-[#121215] border border-[#27272A] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                              {p.category}
+                            </span>
+                            {p.tag && (
+                              <span className="rounded-full bg-yellow-500/15 border border-yellow-500/30 px-2 py-0.5 text-[10px] font-bold text-yellow-400">
+                                {p.tag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="my-4 flex h-24 items-center justify-center rounded-xl border border-[#27272A] bg-gradient-to-br from-zinc-900 to-[#121215]">
+                            <Package className="h-9 w-9 text-yellow-500/80" />
+                          </div>
+                          <h3 className="text-base font-bold text-white">{p.name}</h3>
+                          <p className="mt-1 text-xs text-zinc-400">{p.description}</p>
+                        </div>
+
+                        <div className="mt-5 flex items-center justify-between border-t border-[#27272A] pt-4">
+                          <div>
+                            <p className="text-xl font-bold text-yellow-400">{formatPEN(p.price)}</p>
+                            <p className="text-[11px] text-zinc-500">{p.stock} disponibles</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={p.stock <= 0}
+                            onClick={() => handleAddToCart(p.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-40 px-3.5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            Agregar
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Producto</th>
+                        <th className="px-4 py-3">Categoría</th>
+                        <th className="px-4 py-3">Precio</th>
+                        <th className="px-4 py-3">Stock</th>
+                        <th className="px-4 py-3">Estado</th>
+                        <th className="px-4 py-3 text-right">Eliminar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#27272A]">
+                      {products.map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-4 py-3 font-medium text-zinc-100">{p.name}</td>
+                          <td className="px-4 py-3 text-zinc-400">{p.category}</td>
+                          <td className="px-4 py-3 font-semibold text-yellow-400">{formatPEN(p.price)}</td>
+                          <td className="px-4 py-3">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, stock: Math.max(0, x.stock - 1) } : x)))}
+                                className="h-6 w-6 rounded border border-[#27272A] bg-[#121215] text-xs hover:border-yellow-500 cursor-pointer"
+                              >
+                                -
+                              </button>
+                              <span className="w-8 text-center font-mono text-xs">{p.stock}</span>
+                              <button
+                                type="button"
+                                onClick={() => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, stock: x.stock + 1 } : x)))}
+                                className="h-6 w-6 rounded border border-[#27272A] bg-[#121215] text-xs hover:border-yellow-500 cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <ToggleSwitch
+                              checked={p.active}
+                              onChange={(next) => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, active: next } : x)))}
+                            />
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProducts((prev) => prev.filter((x) => x.id !== p.id));
+                                showToast('Producto eliminado', 'info');
+                              }}
+                              className="rounded-lg p-1.5 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 6. REDES SOCIALES (LINK HUB ADMINISTRABLE)                     */}
+          {/* ============================================================== */}
+          {section === 'redes' && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <div className="xl:col-span-2 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-yellow-400">
+                      Tu enlace público Link-in-Bio
+                    </p>
+                    <p className="mt-1 font-mono text-sm text-white">
+                      /b/{activeTenant.slug}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyText(`${typeof window !== 'undefined' ? window.location.origin : 'https://tu-app.vercel.app'}/b/${activeTenant.slug}`, () => {
+                        setCopiedBioLink(true);
+                        showToast('Enlace público copiado');
+                        setTimeout(() => setCopiedBioLink(false), 2000);
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-3.5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                  >
+                    {copiedBioLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copiedBioLink ? 'Copiado' : 'Copiar enlace'}
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {socials.map((soc) => (
+                    <div key={soc.id} className="rounded-xl border border-[#27272A] bg-[#18181B] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#27272A] bg-[#121215]">
+                            {renderSocialIcon(soc.platform)}
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-white">{soc.label}</p>
+                            <p className="text-xs text-zinc-400">{soc.platform} · {soc.clicks} clics este mes</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <ToggleSwitch
+                            checked={soc.active}
+                            onChange={(next) =>
+                              setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, active: next } : x)))
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSocials((prev) => prev.filter((x) => x.id !== soc.id));
+                              showToast('Enlace eliminado', 'info');
+                            }}
+                            className="rounded-lg p-1.5 text-zinc-500 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={soc.handle}
+                          onChange={(e) =>
+                            setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, handle: e.target.value } : x)))
+                          }
+                          placeholder="@usuario"
+                          className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-200 focus:border-yellow-500 focus:outline-none"
+                        />
+                        <input
+                          type="url"
+                          value={soc.url}
+                          onChange={(e) =>
+                            setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, url: e.target.value } : x)))
+                          }
+                          placeholder="https://..."
+                          className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-200 focus:border-yellow-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mobile Link-in-Bio Preview */}
+              <div className="rounded-2xl border border-[#27272A] bg-[#121215] p-5 flex flex-col items-center">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Vista previa móvil (Link-in-Bio)
+                </p>
+                <div className="w-full max-w-[300px] rounded-[28px] border-4 border-zinc-800 bg-[#0B0B0D] p-5 shadow-2xl">
+                  <div className="flex flex-col items-center text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAB308] text-zinc-950">
+                      <Scissors className="h-7 w-7" />
+                    </div>
+                    <h4 className="mt-3 text-base font-bold text-white">{activeTenant.name}</h4>
+                    <p className="text-[11px] text-zinc-400">{activeTenant.city}</p>
+                  </div>
+
+                  <div className="mt-5 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setBookingModalOpen(true)}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EAB308] py-2.5 text-xs font-bold text-zinc-950 cursor-pointer"
+                    >
+                      <CalendarDays className="h-4 w-4" /> Reservar Turno Ahora
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSection('tienda')}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-yellow-500/40 bg-yellow-500/10 py-2.5 text-xs font-semibold text-yellow-300 cursor-pointer"
+                    >
+                      <ShoppingBag className="h-4 w-4" /> Ver Tienda Online
+                    </button>
+
+                    <div className="pt-2 space-y-2">
+                      {socials
+                        .filter((s) => s.active)
+                        .map((s) => (
+                          <a
+                            key={s.id}
+                            href={s.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center justify-between rounded-xl border border-[#27272A] bg-[#18181B] px-3.5 py-2.5 text-xs text-zinc-200 hover:border-yellow-500/40"
+                          >
+                            <span className="flex items-center gap-2.5">
+                              {renderSocialIcon(s.platform)}
+                              <span className="font-medium">{s.label}</span>
+                            </span>
+                            <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
+                          </a>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 7. GESTIÓN DE EQUIPO                                           */}
+          {/* ============================================================== */}
+          {section === 'equipo' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiCard title="Barberos Activos" value={`${teamStats.active}/${barbers.length}`} delta="100%" icon={Users} subtitle="En turno hoy" />
+                <KpiCard title="Rating Promedio" value={teamStats.avgRating.toFixed(1)} delta="+0.2" icon={Star} subtitle="430 reseñas totales" />
+                <KpiCard title="Ingresos Hoy" value={formatPEN(teamStats.revToday)} delta="+14.2%" icon={DollarSign} subtitle="Servicios acumulados" />
+                <KpiCard title="Comisiones Hoy" value={formatPEN(teamStats.commToday)} icon={Award} subtitle="Promedio 42.5%" />
+              </div>
+
+              <div className="flex items-center gap-2 border-b border-[#27272A] pb-3">
+                {(
+                  [
+                    { id: 'equipo', label: 'Mi Equipo' },
+                    { id: 'asistencia', label: 'Asistencia' },
+                    { id: 'comisiones', label: 'Comisiones' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTeamTab(t.id)}
+                    className={`rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer ${
+                      teamTab === t.id
+                        ? 'bg-[#EAB308] text-zinc-950'
+                        : 'bg-[#18181B] text-zinc-400 border border-[#27272A] hover:text-zinc-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {teamTab === 'equipo' && (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {barbers.map((b) => (
+                    <div key={b.id} className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3.5">
+                          <div className={`flex h-12 w-12 items-center justify-center rounded-xl border text-base font-bold ${b.avatarBg}`}>
+                            {b.initials}
+                          </div>
+                          <div>
+                            <h3 className="text-base font-bold text-white">{b.name}</h3>
+                            <p className="text-xs text-zinc-400">{b.specialty}</p>
+                            <div className="mt-1 flex items-center gap-1 text-xs text-yellow-400">
+                              <Star className="h-3.5 w-3.5 fill-current" />
+                              <span className="font-semibold">{b.rating.toFixed(1)}</span>
+                              <span className="text-zinc-500">({b.reviews} reseñas)</span>
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = b.status === 'Disponible' ? 'Ocupado' : 'Disponible';
+                            setBarbers((prev) => prev.map((x) => (x.id === b.id ? { ...x, status: next } : x)));
+                            showToast(`${b.name} marcado como ${next}`);
+                          }}
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                            b.status === 'Disponible'
+                              ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
+                              : 'border-amber-500/30 bg-amber-500/15 text-amber-400'
+                          }`}
+                        >
+                          {b.status}
+                        </button>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-[#27272A] bg-[#121215] p-3 text-center">
+                        <div>
+                          <p className="text-[11px] text-zinc-500">Reservas hoy</p>
+                          <p className="text-sm font-bold text-white">{b.bookingsToday}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-zinc-500">Ingresos hoy</p>
+                          <p className="text-sm font-bold text-yellow-400">{formatPEN(b.revenueToday)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-zinc-500">Comisión</p>
+                          <p className="text-sm font-bold text-zinc-200">{b.commissionPct}%</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {teamTab === 'asistencia' && (
+                <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Barbero</th>
+                        <th className="px-4 py-3">Turno</th>
+                        <th className="px-4 py-3">Hora Entrada</th>
+                        <th className="px-4 py-3">Estado</th>
+                        <th className="px-4 py-3 text-right">Cambiar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#27272A]">
+                      {barbers.map((b) => (
+                        <tr key={b.id}>
+                          <td className="px-4 py-3 font-medium text-white">{b.name}</td>
+                          <td className="px-4 py-3 text-zinc-400">{b.shift}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-zinc-300">{b.checkIn}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                b.attendance === 'Presente'
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : b.attendance === 'Tarde'
+                                  ? 'bg-amber-500/15 text-amber-400'
+                                  : 'bg-zinc-700 text-zinc-300'
+                              }`}
+                            >
+                              {b.attendance}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <select
+                              value={b.attendance}
+                              onChange={(e) =>
+                                setBarbers((prev) =>
+                                  prev.map((x) => (x.id === b.id ? { ...x, attendance: e.target.value as Barber['attendance'] } : x))
+                                )
+                              }
+                              className="rounded-md border border-[#27272A] bg-[#121215] px-2 py-1 text-xs text-zinc-200"
+                            >
+                              <option value="Presente">Presente</option>
+                              <option value="Tarde">Tarde</option>
+                              <option value="Descanso">Descanso</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {teamTab === 'comisiones' && (
+                <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Barbero</th>
+                        <th className="px-4 py-3">Ventas Hoy</th>
+                        <th className="px-4 py-3">% Comisión</th>
+                        <th className="px-4 py-3">A Pagar</th>
+                        <th className="px-4 py-3 text-right">Estado Pago</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#27272A]">
+                      {barbers.map((b) => {
+                        const comm = (b.revenueToday * b.commissionPct) / 100;
+                        return (
+                          <tr key={b.id}>
+                            <td className="px-4 py-3 font-medium text-white">{b.name}</td>
+                            <td className="px-4 py-3 text-zinc-300">{formatPEN(b.revenueToday)}</td>
+                            <td className="px-4 py-3 text-zinc-300">{b.commissionPct}%</td>
+                            <td className="px-4 py-3 font-bold text-yellow-400">{formatPEN(comm)}</td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBarbers((prev) =>
+                                    prev.map((x) => (x.id === b.id ? { ...x, commissionPaid: !x.commissionPaid } : x))
+                                  );
+                                  showToast(`Comisión de ${b.name} actualizada`);
+                                }}
+                                className={`rounded-lg px-3 py-1 text-xs font-semibold cursor-pointer ${
+                                  b.commissionPaid
+                                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                    : 'bg-yellow-500 text-zinc-950'
+                                }`}
+                              >
+                                {b.commissionPaid ? 'Pagada ✓' : 'Marcar Pagada'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 8. FACTURACIÓN                                                 */}
+          {/* ============================================================== */}
+          {section === 'facturacion' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiCard title="Ingresos Hoy" value={formatPEN(billingStats.todayTotal)} delta="+16%" icon={DollarSign} />
+                <KpiCard title="Ingresos del Mes" value={formatPEN(billingStats.paidTotal + 22800)} delta="+18.4%" icon={TrendingUp} />
+                <KpiCard title="Pendiente de Cobro" value={formatPEN(billingStats.pendingTotal)} positive={false} icon={AlertCircle} />
+                <KpiCard title="Total Facturado" value={formatPEN(billingStats.grandTotal + 22800)} icon={Receipt} />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBillingTab('facturas')}
+                    className={`rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer ${
+                      billingTab === 'facturas' ? 'bg-[#EAB308] text-zinc-950' : 'bg-[#18181B] text-zinc-400 border border-[#27272A]'
+                    }`}
+                  >
+                    Facturas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingTab('reportes')}
+                    className={`rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer ${
+                      billingTab === 'reportes' ? 'bg-[#EAB308] text-zinc-950' : 'bg-[#18181B] text-zinc-400 border border-[#27272A]'
+                    }`}
+                  >
+                    Reportes
+                  </button>
+                </div>
+
+                {billingTab === 'facturas' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['Todas', 'Pagada', 'Pendiente', 'Vencida'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setInvoiceFilter(st)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                          invoiceFilter === st
+                            ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/40'
+                            : 'bg-[#18181B] text-zinc-400 border border-[#27272A]'
+                        }`}
+                      >
+                        {st === 'Pagada' ? 'Pagadas' : st === 'Pendiente' ? 'Pendientes' : st === 'Vencida' ? 'Vencidas' : 'Todas'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {billingTab === 'facturas' ? (
+                <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3.5">N° Factura</th>
+                        <th className="px-4 py-3.5">Cliente</th>
+                        <th className="px-4 py-3.5">Fecha</th>
+                        <th className="px-4 py-3.5">Monto</th>
+                        <th className="px-4 py-3.5">Estado</th>
+                        <th className="px-4 py-3.5">Método de pago</th>
+                        <th className="px-4 py-3.5 text-right">PDF</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#27272A]">
+                      {filteredInvoices.map((inv) => (
+                        <tr key={inv.id} className="hover:bg-zinc-900/50">
+                          <td className="px-4 py-3.5 font-mono text-xs font-bold text-yellow-400">{inv.number}</td>
+                          <td className="px-4 py-3.5">
+                            <p className="font-medium text-zinc-100">{inv.clientName}</p>
+                            <p className="text-xs text-zinc-500">{inv.concept}</p>
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-xs text-zinc-400">{inv.date}</td>
+                          <td className="px-4 py-3.5 font-bold text-zinc-100">{formatPEN(inv.amount)}</td>
+                          <td className="px-4 py-3.5">
+                            <StatusBadge status={inv.status} />
+                          </td>
+                          <td className="px-4 py-3.5 text-zinc-300">
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                              <CreditCard className="h-3.5 w-3.5 text-zinc-500" />
+                              {inv.paymentMethod}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                downloadInvoicePdf(inv, activeTenant.name, agentConfig.address);
+                                showToast(`Descargando ${inv.number}.pdf`);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/20 cursor-pointer"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              PDF
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                    <h3 className="mb-4 text-sm font-semibold text-white">Ingresos por Método de Pago</h3>
+                    <div className="relative h-72 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={paymentBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={95} label>
+                            {paymentBreakdown.map((_, idx) => (
+                              <Cell key={idx} fill={['#EAB308', '#10B981', '#38BDF8', '#A855F7'][idx % 4]} />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 space-y-3">
+                    <h3 className="text-sm font-semibold text-white">Desglose Financiero</h3>
+                    {paymentBreakdown.map((item) => (
+                      <div key={item.name} className="flex items-center justify-between rounded-lg border border-[#27272A] bg-[#121215] px-4 py-3">
+                        <span className="text-sm text-zinc-300">{item.name}</span>
+                        <span className="text-sm font-bold text-yellow-400">{formatPEN(item.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 9. CLIENTES (CRM)                                              */}
+          {/* ============================================================== */}
+          {section === 'clientes' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiCard title="Total Clientes" value={String(clientStats.total)} delta="+9.2%" icon={Users} />
+                <KpiCard title="Visitas Este Mes" value={String(clientStats.visitsMonth)} delta="+14%" icon={CalendarDays} />
+                <KpiCard title="Gasto Promedio" value={formatPEN(clientStats.avgSpend)} icon={DollarSign} />
+                <KpiCard title="Rating Promedio" value={clientStats.avgRating.toFixed(1)} icon={Star} />
+              </div>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={clientQuery}
+                  onChange={(e) => setClientQuery(e.target.value)}
+                  placeholder="Buscar cliente por nombre, correo o teléfono..."
+                  className="w-full rounded-xl border border-[#27272A] bg-[#18181B] py-2.5 pl-10 pr-4 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3.5">Cliente</th>
+                      <th className="px-4 py-3.5">Teléfono</th>
+                      <th className="px-4 py-3.5">Total Visitas</th>
+                      <th className="px-4 py-3.5">Última Visita</th>
+                      <th className="px-4 py-3.5">Total Gastado</th>
+                      <th className="px-4 py-3.5">Rating</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#27272A]">
+                    {filteredClients.map((c) => (
+                      <tr key={c.id} className="hover:bg-zinc-900/50">
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-zinc-100">{c.name}</p>
+                          <p className="text-xs text-zinc-500">{c.email}</p>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-xs text-zinc-300">{c.phone}</td>
+                        <td className="px-4 py-3.5 font-semibold text-zinc-200">{c.visits}</td>
+                        <td className="px-4 py-3.5 font-mono text-xs text-zinc-400">{c.lastVisit}</td>
+                        <td className="px-4 py-3.5 font-bold text-yellow-400">{formatPEN(c.totalSpent)}</td>
+                        <td className="px-4 py-3.5">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-yellow-400">
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                            {c.rating.toFixed(1)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 10. AGENTE DE IA (PRO)                                         */}
+          {/* ============================================================== */}
+          {section === 'agente-ia' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#27272A] pb-3">
+                <div className="flex items-center gap-2">
+                  {(
+                    [
+                      { id: 'config', label: 'Configuración', icon: Sliders },
+                      { id: 'preview', label: 'Vista previa', icon: MessageCircle },
+                      { id: 'stats', label: 'Estadísticas', icon: BarChart3 },
+                    ] as const
+                  ).map((t) => {
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setAiTab(t.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer ${
+                          aiTab === t.id
+                            ? 'bg-[#EAB308] text-zinc-950'
+                            : 'bg-[#18181B] text-zinc-400 border border-[#27272A] hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWebhookModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-medium text-zinc-300 hover:border-yellow-500/40 cursor-pointer"
+                >
+                  <Code2 className="h-3.5 w-3.5 text-yellow-400" />
+                  Ver JSON / Webhook n8n
+                </button>
+              </div>
+
+              {aiTab === 'config' && (
+                <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                  {/* Left Column */}
+                  <div className="space-y-6">
+                    <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 space-y-4">
+                      <h3 className="text-sm font-bold text-white">Información del negocio</h3>
+                      <div>
+                        <label className="mb-1 block text-xs text-zinc-400">Nombre del negocio</label>
+                        <input
+                          type="text"
+                          value={agentConfig.businessName}
+                          onChange={(e) => setAgentConfig({ ...agentConfig, businessName: e.target.value })}
+                          className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-zinc-400">Descripción</label>
+                        <textarea
+                          rows={3}
+                          value={agentConfig.description}
+                          onChange={(e) => setAgentConfig({ ...agentConfig, description: e.target.value })}
+                          className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-zinc-400">Dirección</label>
+                        <input
+                          type="text"
+                          value={agentConfig.address}
+                          onChange={(e) => setAgentConfig({ ...agentConfig, address: e.target.value })}
+                          className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="mb-1 block text-xs text-zinc-400">Horario de apertura</label>
+                          <input
+                            type="time"
+                            value={agentConfig.openTime}
+                            onChange={(e) => setAgentConfig({ ...agentConfig, openTime: e.target.value })}
+                            className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs text-zinc-400">Horario de cierre</label>
+                          <input
+                            type="time"
+                            value={agentConfig.closeTime}
+                            onChange={(e) => setAgentConfig({ ...agentConfig, closeTime: e.target.value })}
+                            className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 space-y-4">
+                      <h3 className="text-sm font-bold text-white">Personalidad del agente</h3>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {(['Profesional', 'Amigable', 'Casual'] as AgentTone[]).map((tone) => (
+                          <button
+                            key={tone}
+                            type="button"
+                            onClick={() => setAgentConfig({ ...agentConfig, tone })}
+                            className={`rounded-xl border p-3 text-center text-xs font-semibold transition-colors cursor-pointer ${
+                              agentConfig.tone === tone
+                                ? 'border-yellow-500 bg-yellow-500/15 text-yellow-400'
+                                : 'border-[#27272A] bg-[#121215] text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            {tone}
+                          </button>
+                        ))}
+                      </div>
+                      <div>
+                        <label className="mb-1 flex items-center justify-between text-xs text-zinc-400">
+                          <span>Mensaje de bienvenida</span>
+                          <span className="font-mono text-[11px] text-yellow-400">{'{{nombre_negocio}}'}</span>
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={agentConfig.welcomeMessage}
+                          onChange={(e) => setAgentConfig({ ...agentConfig, welcomeMessage: e.target.value })}
+                          className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Column */}
+                  <div className="space-y-6">
+                    <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-white">Servicios y precios</h3>
+                        <span className="text-[11px] text-zinc-500">Sincronizado con Catálogo</span>
+                      </div>
+
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {services.map((s) => (
+                          <div key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2.5">
+                            <input
+                              type="text"
+                              value={s.name}
+                              onChange={(e) =>
+                                setServices((prev) => prev.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))
+                              }
+                              className="flex-1 bg-transparent text-xs font-medium text-zinc-100 focus:outline-none"
+                            />
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-zinc-500">S/</span>
+                              <input
+                                type="number"
+                                value={s.price}
+                                onChange={(e) =>
+                                  setServices((prev) =>
+                                    prev.map((x) => (x.id === s.id ? { ...x, price: Math.max(0, Number(e.target.value) || 0) } : x))
+                                  )
+                                }
+                                className="w-16 rounded border border-[#27272A] bg-[#18181B] px-2 py-1 text-right text-xs font-bold text-yellow-400 focus:border-yellow-500 focus:outline-none"
+                              />
+                              <ToggleSwitch
+                                checked={s.active}
+                                onChange={(next) => setServices((prev) => prev.map((x) => (x.id === s.id ? { ...x, active: next } : x)))}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2 border-t border-[#27272A]">
+                        <input
+                          type="text"
+                          value={newAiServiceName}
+                          onChange={(e) => setNewAiServiceName(e.target.value)}
+                          placeholder="Nuevo servicio..."
+                          className="flex-1 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                        <input
+                          type="number"
+                          value={newAiServicePrice}
+                          onChange={(e) => setNewAiServicePrice(e.target.value)}
+                          placeholder="S/"
+                          className="w-20 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newAiServiceName.trim()) return;
+                            setServices((prev) => [
+                              ...prev,
+                              {
+                                id: `srv-${Date.now()}`,
+                                name: newAiServiceName.trim(),
+                                category: 'Cortes',
+                                price: Math.max(1, Number(newAiServicePrice) || 40),
+                                durationMin: 30,
+                                description: 'Servicio agregado desde Agente de IA.',
+                                active: true,
+                                accent: 'from-yellow-500/20 to-amber-500/5',
+                              },
+                            ]);
+                            setNewAiServiceName('');
+                            setNewAiServicePrice('');
+                            showToast('Servicio agregado');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-3 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Agregar
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 space-y-3.5">
+                      <h3 className="text-sm font-bold text-white">Capacidades del agente</h3>
+                      {(
+                        [
+                          { key: 'answerPrices', label: 'Responder consultas de precios y servicios' },
+                          { key: 'bookAppointments', label: 'Agendar y confirmar turnos' },
+                          { key: 'sendReminders', label: 'Enviar recordatorios de turno' },
+                          { key: 'handoffHuman', label: 'Derivar a humano cuando no puede responder' },
+                        ] as const
+                      ).map((cap) => (
+                        <div key={cap.key} className="flex items-center justify-between gap-3 rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-3">
+                          <span className="text-xs font-medium text-zinc-200">{cap.label}</span>
+                          <ToggleSwitch
+                            checked={agentConfig.capabilities[cap.key]}
+                            onChange={(next) =>
+                              setAgentConfig((prev) => ({
+                                ...prev,
+                                capabilities: { ...prev.capabilities, [cap.key]: next },
+                              }))
+                            }
+                          />
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={handleSaveAgentConfig}
+                        className="mt-2 w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] py-2.5 text-sm font-bold text-zinc-950 transition-colors cursor-pointer"
+                      >
+                        Guardar configuración y generar Webhook
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {aiTab === 'preview' && (
+                <div className="mx-auto max-w-xl rounded-2xl border border-[#27272A] bg-[#18181B] overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[#27272A] bg-[#121215] px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-yellow-500 text-zinc-950">
+                        <Bot className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-white">{agentConfig.businessName} · IA</p>
+                        <p className="text-[11px] text-emerald-400">En línea · Tono {agentConfig.tone}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setChatMessages([
+                          {
+                            id: `m-${Date.now()}`,
+                            sender: 'bot',
+                            text: agentConfig.welcomeMessage.replace(/\{\{nombre_negocio\}\}/g, agentConfig.businessName),
+                            time: 'Ahora',
+                          },
+                        ])
+                      }
+                      className="rounded-lg border border-[#27272A] p-1.5 text-zinc-400 hover:text-yellow-400 cursor-pointer"
+                      title="Reiniciar chat"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="h-96 overflow-y-auto bg-[#0B0B0D] p-4 space-y-3">
+                    {chatMessages.map((m) => (
+                      <div key={m.id} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div
+                          className={`max-w-[82%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                            m.sender === 'user'
+                              ? 'bg-[#EAB308] text-zinc-950 font-medium rounded-br-sm'
+                              : 'bg-[#18181B] border border-[#27272A] text-zinc-200 rounded-bl-sm'
+                          }`}
+                        >
+                          {m.text}
+                          <span className={`mt-1 block text-[10px] ${m.sender === 'user' ? 'text-zinc-800' : 'text-zinc-500'}`}>
+                            {m.time}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  <div className="border-t border-[#27272A] bg-[#121215] p-3 space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {['¿Cuáles son los precios?', '¿Horario y dirección?', 'Quiero reservar un turno', 'Hablar con un humano'].map((quick) => (
+                        <button
+                          key={quick}
+                          type="button"
+                          onClick={() => {
+                            const userMsg: ChatMessage = { id: `u-${Date.now()}`, sender: 'user', text: quick, time: 'Ahora' };
+                            const botMsg: ChatMessage = { id: `b-${Date.now() + 1}`, sender: 'bot', text: generateBotReply(quick), time: 'Ahora' };
+                            setChatMessages((prev) => [...prev, userMsg, botMsg]);
+                          }}
+                          className="rounded-full border border-[#27272A] bg-[#18181B] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-yellow-500/40 hover:text-yellow-400 cursor-pointer"
+                        >
+                          {quick}
+                        </button>
+                      ))}
+                    </div>
+                    <form onSubmit={handleSendChat} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="Escribe un mensaje como cliente..."
+                        className="flex-1 rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] p-2 text-zinc-950 cursor-pointer"
+                      >
+                        <Send className="h-4 w-4" />
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {aiTab === 'stats' && (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <KpiCard title="Conversaciones (7d)" value="435" delta="+24%" icon={MessageCircle} subtitle="WhatsApp + Instagram" />
+                    <KpiCard title="Turnos Agendados por IA" value="164" delta="+31%" icon={CalendarDays} subtitle="37.7% tasa de conversión" />
+                    <KpiCard title="Resolución Autónoma" value="91.4%" delta="+3.2%" icon={Bot} subtitle="Solo 8.6% derivado a humano" />
+                  </div>
+                  <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
+                    <h3 className="mb-4 text-sm font-semibold text-white">Chats Atendidos vs. Turnos Confirmados</h3>
+                    <div className="relative h-72 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={AI_STATS_SERIES}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#27272A" />
+                          <XAxis dataKey="day" stroke="#71717A" fontSize={12} />
+                          <YAxis stroke="#71717A" fontSize={12} />
+                          <Tooltip contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px' }} />
+                          <Bar dataKey="chats" name="Conversaciones" fill="#3F3F46" radius={[6, 6, 0, 0]} />
+                          <Bar dataKey="turnos" name="Turnos Confirmados" fill="#EAB308" radius={[6, 6, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 11. MARKETING (PRO)                                            */}
+          {/* ============================================================== */}
+          {section === 'marketing' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <KpiCard title="Mensajes Enviados" value="975" delta="+22%" icon={Megaphone} subtitle="Campañas activas" />
+                <KpiCard title="Reservas Generadas" value="151" delta="+19%" icon={CalendarDays} subtitle="15.4% conversión" />
+                <KpiCard title="ROI Estimado" value="8.4x" delta="+1.2x" icon={TrendingUp} subtitle="Retorno de inversión" />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {campaigns.map((cp) => (
+                  <div key={cp.id} className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="rounded-md bg-yellow-500/15 border border-yellow-500/30 px-2 py-0.5 text-[11px] font-bold text-yellow-400">
+                          {cp.channel}
+                        </span>
+                        <ToggleSwitch
+                          checked={cp.active}
+                          onChange={(next) => {
+                            setCampaigns((prev) => prev.map((x) => (x.id === cp.id ? { ...x, active: next } : x)));
+                            showToast(`Campaña ${next ? 'activada' : 'pausada'}`);
+                          }}
+                        />
+                      </div>
+                      <h3 className="mt-3 text-base font-bold text-white">{cp.title}</h3>
+                      <p className="mt-1 font-mono text-xs text-zinc-400">
+                        Cupón: <span className="text-yellow-400 font-bold">{cp.code}</span> · {cp.discountLabel}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#27272A] bg-[#121215] p-3 text-center">
+                      <div>
+                        <p className="text-[11px] text-zinc-500">Enviados</p>
+                        <p className="text-sm font-bold text-zinc-100">{cp.sent}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-zinc-500">Convertidos</p>
+                        <p className="text-sm font-bold text-emerald-400">{cp.converted}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ================================================================== */}
+      {/* MODALS & DRAWERS                                                   */}
+      {/* ================================================================== */}
+
+      {/* Modal: Nueva Reserva */}
+      {bookingModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Nueva Reserva</h3>
+              <button type="button" onClick={() => setBookingModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateBooking} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Cliente</label>
+                <select
+                  value={newBooking.clientId}
+                  onChange={(e) => setNewBooking({ ...newBooking, clientId: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Barbero</label>
+                <select
+                  value={newBooking.barberId}
+                  onChange={(e) => setNewBooking({ ...newBooking, barberId: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                >
+                  {barbers.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name} ({b.status})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Servicio</label>
+                <select
+                  value={newBooking.serviceId}
+                  onChange={(e) => setNewBooking({ ...newBooking, serviceId: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                >
+                  {services.filter((s) => s.active).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} — {formatPEN(s.price)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Fecha</label>
+                  <input
+                    type="date"
+                    value={newBooking.date}
+                    onChange={(e) => setNewBooking({ ...newBooking, date: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Hora</label>
+                  <input
+                    type="time"
+                    value={newBooking.time}
+                    onChange={(e) => setNewBooking({ ...newBooking, time: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button type="button" onClick={() => setBookingModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs font-medium text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Confirmar Reserva
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nuevo / Editar Corte */}
+      {serviceModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">{editingServiceId ? 'Editar Corte' : 'Nuevo Corte / Servicio'}</h3>
+              <button type="button" onClick={() => setServiceModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveService} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Nombre del servicio</label>
+                <input
+                  type="text"
+                  required
+                  value={serviceForm.name}
+                  onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
+                  placeholder="Ej. Taper Fade + Perfilado"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
+                  <select
+                    value={serviceForm.category}
+                    onChange={(e) => setServiceForm({ ...serviceForm, category: e.target.value as CutService['category'] })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2.5 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="Cortes">Cortes</option>
+                    <option value="Barba">Barba</option>
+                    <option value="Combos">Combos</option>
+                    <option value="Diseño">Diseño</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Precio (S/)</label>
+                  <input
+                    type="number"
+                    required
+                    value={serviceForm.price}
+                    onChange={(e) => setServiceForm({ ...serviceForm, price: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Minutos</label>
+                  <input
+                    type="number"
+                    required
+                    value={serviceForm.durationMin}
+                    onChange={(e) => setServiceForm({ ...serviceForm, durationMin: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Descripción</label>
+                <textarea
+                  rows={2}
+                  value={serviceForm.description}
+                  onChange={(e) => setServiceForm({ ...serviceForm, description: e.target.value })}
+                  placeholder="Detalles del acabado, lavado o productos incluidos..."
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setServiceModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Guardar Corte
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nuevo Producto */}
+      {productModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Nuevo Producto de Tienda</h3>
+              <button type="button" onClick={() => setProductModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateProduct} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Nombre del producto</label>
+                <input
+                  type="text"
+                  required
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                  placeholder="Ej. Shampoo Anticaspa Mentol"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
+                  <select
+                    value={productForm.category}
+                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value as Product['category'] })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2.5 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="Cabello">Cabello</option>
+                    <option value="Barba">Barba</option>
+                    <option value="Afeitado">Afeitado</option>
+                    <option value="Accesorios">Accesorios</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Precio (S/)</label>
+                  <input
+                    type="number"
+                    required
+                    value={productForm.price}
+                    onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Stock</label>
+                  <input
+                    type="number"
+                    required
+                    value={productForm.stock}
+                    onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Descripción</label>
+                <textarea
+                  rows={2}
+                  value={productForm.description}
+                  onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setProductModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Publicar Producto
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer: Carrito de Compras */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs">
+          <div className="flex h-full w-full max-w-sm flex-col border-l border-[#27272A] bg-[#18181B]">
+            <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-4">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ShoppingCart className="h-4 w-4 text-yellow-400" />
+                Carrito ({cartDetails.count})
+              </h3>
+              <button type="button" onClick={() => setCartOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {cartDetails.items.length === 0 ? (
+                <p className="py-12 text-center text-sm text-zinc-500">Tu carrito está vacío.</p>
+              ) : (
+                cartDetails.items.map((item) => (
+                  <div key={item.productId} className="flex items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#121215] p-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-white">{item.product.name}</p>
+                      <p className="text-xs text-yellow-400 font-bold mt-0.5">{formatPEN(item.subtotal)}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCartQty(item.productId, -1)}
+                        className="h-6 w-6 rounded border border-[#27272A] bg-[#18181B] text-xs cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="w-6 text-center text-xs font-bold">{item.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCartQty(item.productId, 1)}
+                        className="h-6 w-6 rounded border border-[#27272A] bg-[#18181B] text-xs cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="border-t border-[#27272A] p-5 space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-zinc-400">Total a pagar</span>
+                <span className="text-lg font-bold text-yellow-400">{formatPEN(cartDetails.total)}</span>
+              </div>
+              <button
+                type="button"
+                disabled={cartDetails.items.length === 0}
+                onClick={handleCheckoutCart}
+                className="w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-40 py-2.5 text-sm font-bold text-zinc-950 cursor-pointer"
+              >
+                Finalizar Compra y Facturar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nuevo Enlace Social */}
+      {newSocialModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Agregar Red Social / Enlace</h3>
+              <button type="button" onClick={() => setNewSocialModal(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!socialForm.label.trim() || !socialForm.url.trim()) return;
+                setSocials((prev) => [
+                  ...prev,
+                  {
+                    id: `soc-${Date.now()}`,
+                    platform: socialForm.platform,
+                    label: socialForm.label.trim(),
+                    handle: socialForm.handle.trim() || socialForm.platform,
+                    url: socialForm.url.trim(),
+                    active: true,
+                    clicks: 0,
+                  },
+                ]);
+                setNewSocialModal(false);
+                showToast('Enlace agregado a tus redes');
+              }}
+              className="space-y-3.5"
+            >
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Plataforma</label>
+                <select
+                  value={socialForm.platform}
+                  onChange={(e) => setSocialForm({ ...socialForm, platform: e.target.value as SocialLink['platform'] })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                >
+                  {(['Instagram', 'TikTok', 'WhatsApp', 'Facebook', 'YouTube', 'Google Maps', 'Web'] as const).map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Título del botón</label>
+                <input
+                  type="text"
+                  required
+                  value={socialForm.label}
+                  onChange={(e) => setSocialForm({ ...socialForm, label: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Usuario / Handle</label>
+                <input
+                  type="text"
+                  value={socialForm.handle}
+                  onChange={(e) => setSocialForm({ ...socialForm, handle: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">URL destino</label>
+                <input
+                  type="url"
+                  required
+                  value={socialForm.url}
+                  onChange={(e) => setSocialForm({ ...socialForm, url: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setNewSocialModal(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Guardar Enlace
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nueva Factura */}
+      {invoiceModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Nueva Factura</h3>
+              <button type="button" onClick={() => setInvoiceModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateInvoice} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Cliente</label>
+                <input
+                  type="text"
+                  required
+                  value={invoiceForm.clientName}
+                  onChange={(e) => setInvoiceForm({ ...invoiceForm, clientName: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Concepto</label>
+                <input
+                  type="text"
+                  required
+                  value={invoiceForm.concept}
+                  onChange={(e) => setInvoiceForm({ ...invoiceForm, concept: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Monto (S/)</label>
+                  <input
+                    type="number"
+                    required
+                    value={invoiceForm.amount}
+                    onChange={(e) => setInvoiceForm({ ...invoiceForm, amount: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Método</label>
+                  <select
+                    value={invoiceForm.paymentMethod}
+                    onChange={(e) => setInvoiceForm({ ...invoiceForm, paymentMethod: e.target.value as PaymentMethod })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="Tarjeta">Tarjeta</option>
+                    <option value="Efectivo">Efectivo</option>
+                    <option value="Transferencia">Transferencia</option>
+                    <option value="Stripe">Stripe</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Estado</label>
+                  <select
+                    value={invoiceForm.status}
+                    onChange={(e) => setInvoiceForm({ ...invoiceForm, status: e.target.value as InvoiceStatus })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2 py-2 text-sm text-zinc-100"
+                  >
+                    <option value="Pagada">Pagada</option>
+                    <option value="Pendiente">Pendiente</option>
+                    <option value="Vencida">Vencida</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setInvoiceModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Emitir Factura
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nuevo Cliente */}
+      {clientModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Nuevo Cliente CRM</h3>
+              <button type="button" onClick={() => setClientModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateClient} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Nombre completo</label>
+                <input
+                  type="text"
+                  required
+                  value={clientForm.name}
+                  onChange={(e) => setClientForm({ ...clientForm, name: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Correo electrónico</label>
+                <input
+                  type="email"
+                  required
+                  value={clientForm.email}
+                  onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Teléfono / WhatsApp</label>
+                <input
+                  type="tel"
+                  required
+                  value={clientForm.phone}
+                  onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })}
+                  placeholder="+51 999 888 777"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setClientModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                  Cancelar
+                </button>
+                <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
+                  Registrar Cliente
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Webhook JSON Agente IA */}
+      {webhookModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white">JSON de Configuración & Webhook (n8n / WhatsApp Cloud API)</h3>
+                <p className="text-xs text-zinc-400">Listo para conectar con tu flujo automatizado de mensajería</p>
+              </div>
+              <button type="button" onClick={() => setWebhookModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <pre className="max-h-80 overflow-auto rounded-xl border border-[#27272A] bg-[#0B0B0D] p-4 font-mono text-xs text-yellow-300">
+              {JSON.stringify(webhookPayload, null, 2)}
+            </pre>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyText(JSON.stringify(webhookPayload, null, 2), () => {
+                    setCopiedWebhook(true);
+                    showToast('JSON Webhook copiado al portapapeles');
+                    setTimeout(() => setCopiedWebhook(false), 2000);
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+              >
+                {copiedWebhook ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedWebhook ? 'Copiado' : 'Copiar JSON'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-yellow-500/40 bg-[#18181B] px-4 py-3 text-xs font-semibold text-zinc-100 shadow-2xl">
+          <CheckCircle2 className="h-4 w-4 text-yellow-400" />
+          {toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
