@@ -29,6 +29,11 @@ export async function GET(req: Request) {
         t.seo_title,
         t.seo_description,
         t.og_image_url,
+        t.owner_group_id,
+        t.invoice_series,
+        t.max_branches,
+        t.subscription_ends_at,
+        t.monthly_fee,
         t.created_at,
         u.name AS owner_name,
         u.email AS owner_email
@@ -47,6 +52,11 @@ export async function GET(req: Request) {
         seo_title: r.seo_title || '',
         seo_description: r.seo_description || '',
         og_image_url: r.og_image_url || '',
+        owner_group_id: r.owner_group_id || '',
+        invoice_series: r.invoice_series || 'B001',
+        max_branches: Math.max(1, Number(r.max_branches || 1)),
+        subscription_ends_at: String(r.subscription_ends_at || ''),
+        monthly_fee: Number(r.monthly_fee || 0),
         modules: normalizeModules(r.modules_json),
       })),
     });
@@ -78,18 +88,76 @@ export async function POST(req: Request) {
     const seoTitle = String(body?.seoTitle || '').trim().slice(0, 120);
     const seoDescription = String(body?.seoDescription || '').trim().slice(0, 260);
     const whatsappPhone = String(body?.whatsappPhone || '').trim().slice(0, 30);
+    const parentTenantId = String(body?.parentTenantId || '').trim();
+    const rawSeries = String(body?.invoiceSeries || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const requestedMaxBranches = Math.min(20, Math.max(1, Math.floor(Number(body?.maxBranches || 1) || 1)));
+    const subscriptionEndsAt = String(body?.subscriptionEndsAt || '').trim().slice(0, 10);
+    const monthlyFee = Math.max(0, Number(body?.monthlyFee || 0) || 0);
 
-    if (!shopName || !ownerName || !email || password.length < 6) {
+    const isLinkedBranch = Boolean(parentTenantId);
+    if (!shopName || (!isLinkedBranch && (!ownerName || !email || password.length < 6))) {
       return NextResponse.json(
-        { error: 'Completa barbería, nombre del dueño, correo y contraseña (mín. 6 caracteres).' },
+        { error: 'Completa barbería, nombre del dueño, correo y contraseña (mín. 6 caracteres), o vincula a una empresa existente.' },
         { status: 400 }
       );
     }
 
     const sql = await ensureDbReady();
-    const exists = await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
-    if (exists.length) {
-      return NextResponse.json({ error: 'Ese correo ya está registrado.' }, { status: 409 });
+    if (!isLinkedBranch) {
+      const exists = await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
+      if (exists.length) {
+        return NextResponse.json({ error: 'Ese correo ya está registrado.' }, { status: 409 });
+      }
+    }
+
+    let ownerGroupId = '';
+    let invoiceSeries = rawSeries.length >= 2 ? rawSeries : 'B001';
+    let finalMaxBranches = requestedMaxBranches;
+    let inheritedLogo = logoUrl;
+    let inheritedTagline = tagline;
+    let inheritedWhatsapp = whatsappPhone;
+    let inheritedModules = modules;
+
+    if (isLinkedBranch) {
+      const pRows = await sql`
+        SELECT id, name, owner_group_id, max_branches, logo_url, tagline, whatsapp_phone, modules_json
+        FROM tenants
+        WHERE id = ${parentTenantId}
+        LIMIT 1
+      `;
+      if (!pRows.length) {
+        return NextResponse.json({ error: 'La barbería principal seleccionada no existe.' }, { status: 404 });
+      }
+      const parent = pRows[0];
+      const groupMax = Math.max(1, Number(parent.max_branches || 1));
+      ownerGroupId = String(parent.owner_group_id || '').trim() || `grp-${parentTenantId}`;
+      if (!parent.owner_group_id) {
+        await sql`UPDATE tenants SET owner_group_id = ${ownerGroupId} WHERE id = ${parentTenantId}`;
+      }
+
+      const sibRows = await sql`
+        SELECT COUNT(*)::int AS cnt FROM tenants WHERE owner_group_id = ${ownerGroupId} AND is_active = TRUE
+      `;
+      const activeCount = Number(sibRows[0]?.cnt || 1);
+      if (activeCount >= groupMax) {
+        return NextResponse.json(
+          {
+            error: `"${parent.name}" tiene límite de ${groupMax} sede(s) y ya usa ${activeCount}. Sube su límite (+1) antes de agregar otra.`,
+          },
+          { status: 403 }
+        );
+      }
+      finalMaxBranches = groupMax;
+      if (!inheritedLogo && parent.logo_url) inheritedLogo = String(parent.logo_url);
+      if (!body?.tagline && parent.tagline) inheritedTagline = String(parent.tagline);
+      if (!inheritedWhatsapp && parent.whatsapp_phone) inheritedWhatsapp = String(parent.whatsapp_phone);
+      if (!body?.modules && parent.modules_json) inheritedModules = normalizeModules(parent.modules_json);
+
+      if (!rawSeries) {
+        const totalRows = await sql`SELECT COUNT(*)::int AS cnt FROM tenants WHERE owner_group_id = ${ownerGroupId}`;
+        const nextIdx = Number(totalRows[0]?.cnt || 1) + 1;
+        invoiceSeries = `B${String(nextIdx).padStart(3, '0')}`;
+      }
     }
 
     const baseSlug =
@@ -109,17 +177,21 @@ export async function POST(req: Request) {
     await sql`
       INSERT INTO tenants (
         id, slug, name, city, plan, is_active, modules_json,
-        tagline, logo_url, banner_url, whatsapp_phone, seo_title, seo_description, og_image_url, updated_at
+        tagline, logo_url, banner_url, whatsapp_phone, seo_title, seo_description, og_image_url,
+        owner_group_id, invoice_series, max_branches, subscription_ends_at, monthly_fee, updated_at
       )
       VALUES (
-        ${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE, ${JSON.stringify(modules)}::jsonb,
-        ${tagline}, ${logoUrl}, ${ogImageUrl}, ${whatsappPhone}, ${seoTitle}, ${seoDescription}, ${ogImageUrl}, NOW()
+        ${tenantId}, ${slug}, ${shopName}, ${city}, ${plan}, TRUE, ${JSON.stringify(inheritedModules)}::jsonb,
+        ${inheritedTagline}, ${inheritedLogo}, ${ogImageUrl}, ${inheritedWhatsapp}, ${seoTitle}, ${seoDescription}, ${ogImageUrl},
+        ${ownerGroupId}, ${invoiceSeries}, ${finalMaxBranches}, ${subscriptionEndsAt}, ${monthlyFee}, NOW()
       )
     `;
-    await sql`
-      INSERT INTO users (id, tenant_id, name, email, password_hash, role)
-      VALUES (${userId}, ${tenantId}, ${ownerName}, ${email}, ${hashPassword(password)}, 'owner')
-    `;
+    if (!isLinkedBranch) {
+      await sql`
+        INSERT INTO users (id, tenant_id, name, email, password_hash, role)
+        VALUES (${userId}, ${tenantId}, ${ownerName}, ${email}, ${hashPassword(password)}, 'owner')
+      `;
+    }
     await sql`
       INSERT INTO agent_configs (tenant_id, business_name, description, address, open_time, close_time, tone, welcome_message)
       VALUES (
@@ -144,20 +216,25 @@ export async function POST(req: Request) {
           city,
           plan,
           is_active: true,
-          modules,
-          tagline,
-          logo_url: logoUrl,
+          modules: inheritedModules,
+          tagline: inheritedTagline,
+          logo_url: inheritedLogo,
           og_image_url: ogImageUrl,
           seo_title: seoTitle,
           seo_description: seoDescription,
-          whatsapp_phone: whatsappPhone,
+          whatsapp_phone: inheritedWhatsapp,
+          owner_group_id: ownerGroupId,
+          invoice_series: invoiceSeries,
+          max_branches: finalMaxBranches,
           owner_name: ownerName,
           owner_email: email,
         },
         credentials: {
-          email,
-          password,
+          email: isLinkedBranch ? '(Mismo acceso de la sede principal)' : email,
+          password: isLinkedBranch ? '(Misma contraseña)' : password,
           publicPath: `/b/${slug}`,
+          isLinkedBranch,
+          invoiceSeries,
         },
       },
       { status: 201 }
@@ -185,6 +262,62 @@ export async function PATCH(req: Request) {
     if (typeof body?.plan === 'string' && ['BASICO', 'PRO', 'ENTERPRISE'].includes(body.plan.toUpperCase())) {
       await sql`UPDATE tenants SET plan = ${body.plan.toUpperCase()}, updated_at = NOW() WHERE id = ${id}`;
     }
+    if (typeof body?.max_branches === 'number' || typeof body?.max_branches === 'string') {
+      const nextMax = Math.min(20, Math.max(1, Math.floor(Number(body.max_branches) || 1)));
+      const tRows = await sql`SELECT id, owner_group_id FROM tenants WHERE id = ${id} LIMIT 1`;
+      if (!tRows.length) {
+        return NextResponse.json({ error: 'Barbería no encontrada.' }, { status: 404 });
+      }
+      const grp = String(tRows[0].owner_group_id || '').trim();
+      if (grp) {
+        const cntRows = await sql`SELECT COUNT(*)::int AS cnt FROM tenants WHERE owner_group_id = ${grp} AND is_active = TRUE`;
+        const activeCnt = Number(cntRows[0]?.cnt || 1);
+        if (nextMax < activeCnt) {
+          return NextResponse.json(
+            {
+              error: `No puedes bajar el cupo a ${nextMax} porque este cliente tiene ${activeCnt} sedes activas. Suspende o elimina una sede primero.`,
+            },
+            { status: 400 }
+          );
+        }
+        await sql`UPDATE tenants SET max_branches = ${nextMax}, updated_at = NOW() WHERE owner_group_id = ${grp}`;
+      } else {
+        await sql`UPDATE tenants SET max_branches = ${nextMax}, updated_at = NOW() WHERE id = ${id}`;
+      }
+    }
+    if (typeof body?.invoice_series === 'string') {
+      const cleanSeries = body.invoice_series.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (cleanSeries.length >= 2) {
+        await sql`UPDATE tenants SET invoice_series = ${cleanSeries}, updated_at = NOW() WHERE id = ${id}`;
+      }
+    }
+    if (typeof body?.subscription_ends_at === 'string' || typeof body?.monthly_fee === 'number' || typeof body?.monthly_fee === 'string') {
+      const tRows = await sql`SELECT id, owner_group_id, subscription_ends_at, monthly_fee FROM tenants WHERE id = ${id} LIMIT 1`;
+      if (tRows.length) {
+        const nextEnds =
+          typeof body?.subscription_ends_at === 'string'
+            ? body.subscription_ends_at.trim().slice(0, 10)
+            : String(tRows[0].subscription_ends_at || '');
+        const nextFee =
+          typeof body?.monthly_fee === 'number' || typeof body?.monthly_fee === 'string'
+            ? Math.max(0, Number(body.monthly_fee) || 0)
+            : Number(tRows[0].monthly_fee || 0);
+        const grp = String(tRows[0].owner_group_id || '').trim();
+        if (grp) {
+          await sql`
+            UPDATE tenants
+            SET subscription_ends_at = ${nextEnds}, monthly_fee = ${nextFee}, updated_at = NOW()
+            WHERE owner_group_id = ${grp}
+          `;
+        } else {
+          await sql`
+            UPDATE tenants
+            SET subscription_ends_at = ${nextEnds}, monthly_fee = ${nextFee}, updated_at = NOW()
+            WHERE id = ${id}
+          `;
+        }
+      }
+    }
     if (body?.modules && typeof body.modules === 'object') {
       const clean = normalizeModules(body.modules);
       await sql`UPDATE tenants SET modules_json = ${JSON.stringify(clean)}::jsonb, updated_at = NOW() WHERE id = ${id}`;
@@ -197,6 +330,7 @@ export async function PATCH(req: Request) {
       const whatsappPhone = String(p.whatsappPhone ?? '').trim().slice(0, 30);
       const seoTitle = String(p.seoTitle ?? '').trim().slice(0, 120);
       const seoDescription = String(p.seoDescription ?? '').trim().slice(0, 260);
+      const cleanSeries = String(p.invoiceSeries ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
       await sql`
         UPDATE tenants
         SET
@@ -207,6 +341,7 @@ export async function PATCH(req: Request) {
           whatsapp_phone = ${whatsappPhone},
           seo_title = ${seoTitle},
           seo_description = ${seoDescription},
+          invoice_series = COALESCE(NULLIF(${cleanSeries.length >= 2 ? cleanSeries : ''}, ''), invoice_series),
           updated_at = NOW()
         WHERE id = ${id}
       `;

@@ -6,6 +6,7 @@ export interface PlatformSeoSettings {
   seoDescription: string;
   logoUrl: string;
   ogImageUrl: string;
+  supportWhatsapp: string;
   version: string;
 }
 
@@ -29,6 +30,7 @@ export const DEFAULT_PLATFORM_SEO: PlatformSeoSettings = {
     'Gestiona tu barbería con reservas online animadas, catálogo de cortes con fotos, tienda online, equipo, facturación PDF y Agente IA.',
   logoUrl: '',
   ogImageUrl: '',
+  supportWhatsapp: '',
   version: '1',
 };
 
@@ -48,7 +50,7 @@ export async function getPlatformSettings(): Promise<PlatformSeoSettings> {
   try {
     const sql = await ensureDbReady();
     const rows = await sql`
-      SELECT site_name, seo_title, seo_description, logo_url, og_image_url, updated_at
+      SELECT site_name, seo_title, seo_description, logo_url, og_image_url, support_whatsapp, updated_at
       FROM platform_settings
       WHERE id = 'main'
       LIMIT 1
@@ -61,6 +63,7 @@ export async function getPlatformSettings(): Promise<PlatformSeoSettings> {
       seoDescription: String(r.seo_description || DEFAULT_PLATFORM_SEO.seoDescription),
       logoUrl: String(r.logo_url || ''),
       ogImageUrl: String(r.og_image_url || ''),
+      supportWhatsapp: String(r.support_whatsapp || ''),
       version: r.updated_at ? String(new Date(r.updated_at).getTime()) : '1',
     };
   } catch {

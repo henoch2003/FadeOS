@@ -772,6 +772,13 @@ export default function App() {
   // Multi-barbershop tenant state
   const [tenants, setTenants] = useState<BarbershopTenant[]>(TENANTS);
   const [activeTenantId, setActiveTenantId] = useState<string>(TENANTS[0].id);
+  const [subscription, setSubscription] = useState<{
+    endsAt: string;
+    monthlyFee: number;
+    daysLeft: number | null;
+    status: 'unlimited' | 'active' | 'expiring' | 'expired';
+    supportWhatsapp: string;
+  } | null>(null);
   const activeTenant = useMemo(
     () => tenants.find((t) => t.id === activeTenantId) || tenants[0],
     [tenants, activeTenantId]
@@ -984,9 +991,10 @@ export default function App() {
           .then((data) => {
             if (!active || !data?.dbConnected) return;
             if (data.modules) setTenantModules(data.modules);
+            if (data.subscription) setSubscription(data.subscription);
             if (Array.isArray(data.tenants) && data.tenants.length) {
               setTenants(data.tenants);
-              setActiveTenantId(data.tenants[0].id);
+              setActiveTenantId(data.activeTenantId || data.tenants[0].id);
             }
             if (Array.isArray(data.services)) setServices(data.services);
             if (Array.isArray(data.barbers)) setBarbers(data.barbers);
@@ -1019,9 +1027,25 @@ export default function App() {
   }, [chatMessages, aiTab]);
 
   // Keep AI business name synced when switching tenant
-  const handleSwitchTenant = (id: string) => {
-    setActiveTenantId(id);
+  const handleSwitchTenant = async (id: string) => {
+    if (id === activeTenantId) return;
     const found = tenants.find((t) => t.id === id);
+    try {
+      const res = await fetch('/api/auth/switch-tenant', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId: id }),
+      });
+      if (res.ok) {
+        showToast(`Cambiando a ${found?.name || 'nueva sede'}...`, 'info');
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // fallback to local switch in demo mode
+    }
+    setActiveTenantId(id);
     if (found) {
       setAgentConfig((prev) => ({ ...prev, businessName: found.name, address: found.city }));
       showToast(`Cambiaste a ${found.name}`, 'info');
@@ -1283,7 +1307,8 @@ export default function App() {
       })
     );
     // Generate invoice
-    const nextNum = `FAC-${String(invoices.length + 1).padStart(4, '0')}`;
+    const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
+    const nextNum = `${series}-${String(invoices.length + 1).padStart(4, '0')}`;
     const concept = cartDetails.items.map((i) => `${i.qty}x ${i.product.name}`).join(', ');
     const newInv: Invoice = {
       id: `inv-${Date.now()}`,
@@ -1326,7 +1351,8 @@ export default function App() {
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
-    const nextNum = `FAC-${String(invoices.length + 1).padStart(4, '0')}`;
+    const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
+    const nextNum = `${series}-${String(invoices.length + 1).padStart(4, '0')}`;
     const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
     const created: Invoice = {
       id: `inv-${Date.now()}`,
@@ -1586,7 +1612,7 @@ export default function App() {
     { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors, enabled: tenantModules.catalogo },
     { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '', enabled: tenantModules.tienda },
     { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
-    { id: 'diseno', label: 'Diseño y Colores', icon: Palette, enabled: true },
+    { id: 'diseno', label: 'Perfil y Diseño', icon: Palette, enabled: true },
     { id: 'fidelizacion', label: 'Fidelización & NFC', icon: Award, enabled: tenantModules.fidelizacion },
     { id: 'resenas', label: 'Reseñas Google', icon: Star, enabled: tenantModules.resenas },
     { id: 'equipo', label: 'Equipo', icon: Users, enabled: tenantModules.equipo },
@@ -1632,6 +1658,100 @@ export default function App() {
   // ============================================================================
   // MAIN SHELL
   // ============================================================================
+
+  const formatYmdPe = (ymd: string) => {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+    const [y, m, d] = ymd.split('-');
+    return `${d}/${m}/${y}`;
+  };
+
+  const buildSupportWaLink = (msg: string) => {
+    const clean = (subscription?.supportWhatsapp || '').replace(/[^0-9]/g, '');
+    if (!clean) return '';
+    return `https://wa.me/${clean}?text=${encodeURIComponent(msg)}`;
+  };
+
+  if (subscription?.status === 'expired') {
+    const waUrl = buildSupportWaLink(
+      `Hola, mi membresía de ${platformBrand.siteName} para "${activeTenant.name}" venció el ${formatYmdPe(subscription.endsAt)}. Quiero realizar el pago para reactivar mi sistema.`
+    );
+    return (
+      <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md rounded-2xl border border-red-500/40 bg-[#18181B] p-7 text-center shadow-2xl space-y-5">
+          <div className="flex flex-col items-center">
+            {platformBrand.logoUrl ? (
+              <img
+                src={platformBrand.logoUrl}
+                alt={platformBrand.siteName}
+                className="h-16 w-16 rounded-2xl object-cover border-2 border-yellow-500/50"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/15 border border-red-500/40 text-red-400">
+                <AlertCircle className="h-7 w-7" />
+              </div>
+            )}
+            <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-300">
+              Membresía vencida
+            </span>
+            <h1 className="mt-3 text-xl font-bold text-white">
+              Renueva tu servicio para continuar
+            </h1>
+            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
+              La membresía de <strong className="text-zinc-200">{activeTenant.name}</strong> en{' '}
+              <strong className="text-yellow-400">{platformBrand.siteName}</strong> venció el{' '}
+              <strong className="text-white">{formatYmdPe(subscription.endsAt)}</strong>.
+              Para seguir usando tus reservas, facturación y panel de gestión, realiza la cancelación de tu servicio.
+            </p>
+          </div>
+
+          {subscription.monthlyFee > 0 && (
+            <div className="rounded-xl border border-[#27272A] bg-[#121215] px-4 py-3 flex items-center justify-between text-sm">
+              <span className="text-zinc-400">Monto de renovación</span>
+              <span className="font-mono text-base font-bold text-yellow-400">
+                S/ {subscription.monthlyFee.toFixed(2)}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-2.5 pt-1">
+            {waUrl ? (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] px-4 py-3 text-sm font-bold text-zinc-950 transition-colors"
+              >
+                <MessageSquare className="h-4 w-4" />
+                Enviar comprobante por WhatsApp
+              </a>
+            ) : (
+              <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5 text-xs text-yellow-200">
+                Comunícate con el administrador de {platformBrand.siteName} para confirmar tu pago y reactivar tu acceso.
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full rounded-xl border border-[#27272A] bg-[#121215] hover:bg-zinc-800 px-4 py-2.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+            >
+              Ya realicé el pago · Verificar acceso
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void apiCall('/api/auth/logout', 'POST');
+                setIsAuthenticated(false);
+                setSubscription(null);
+              }}
+              className="w-full rounded-xl px-4 py-2 text-xs text-zinc-500 hover:text-zinc-300 cursor-pointer"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
@@ -1681,23 +1801,40 @@ export default function App() {
           <InstallAppButton appName={platformBrand.siteName} variant="sidebar" />
         </div>
 
-        {/* Multi-barbershop selector */}
+        {/* Multi-barbershop / Active Branch selector */}
         <div className="border-b border-[#27272A] px-4 py-3">
-          <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            <Building2 className="h-3 w-3 text-yellow-500" />
-            Sede activa
-          </label>
-          <select
-            value={activeTenantId}
-            onChange={(e) => handleSwitchTenant(e.target.value)}
-            className="w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-2 text-xs font-medium text-zinc-200 focus:border-yellow-500 focus:outline-none"
-          >
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              <Building2 className="h-3 w-3 text-yellow-500" />
+              {tenants.length > 1 ? `Sede activa (${tenants.length})` : 'Mi Barbería'}
+            </label>
+            <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-yellow-400">
+              {activeTenant.invoiceSeries || 'B001'}
+            </span>
+          </div>
+          {tenants.length > 1 ? (
+            <select
+              value={activeTenantId}
+              onChange={(e) => handleSwitchTenant(e.target.value)}
+              className="w-full rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-2 text-xs font-semibold text-zinc-100 focus:border-yellow-500 focus:outline-none"
+            >
+              {tenants.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.invoiceSeries || 'B001'})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-2">
+              {activeTenant.logoUrl ? (
+                <img src={activeTenant.logoUrl} alt="" className="h-6 w-6 rounded-md object-cover border border-yellow-500/40" />
+              ) : null}
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-zinc-100">{activeTenant.name}</p>
+                <p className="truncate text-[10px] text-zinc-500">{activeTenant.city}</p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Navigation Links */}
@@ -1838,6 +1975,35 @@ export default function App() {
             )}
           </div>
         </header>
+
+        {subscription?.status === 'expiring' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-200 sm:px-6">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                <strong>Aviso de membresía:</strong>{' '}
+                {subscription.daysLeft === 0
+                  ? `Tu membresía vence hoy (${formatYmdPe(subscription.endsAt)}).`
+                  : `Tu membresía vence en ${subscription.daysLeft} ${subscription.daysLeft === 1 ? 'día' : 'días'} (${formatYmdPe(subscription.endsAt)}).`}{' '}
+                Realiza tu pago a tiempo para evitar la suspensión del sistema.
+              </span>
+            </div>
+            {buildSupportWaLink(
+              `Hola, quiero renovar la membresía de "${activeTenant.name}" en ${platformBrand.siteName} (vence el ${formatYmdPe(subscription.endsAt)}).`
+            ) && (
+              <a
+                href={buildSupportWaLink(
+                  `Hola, quiero renovar la membresía de "${activeTenant.name}" en ${platformBrand.siteName} (vence el ${formatYmdPe(subscription.endsAt)}).`
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-3 py-1 font-bold text-zinc-950"
+              >
+                Renovar por WhatsApp
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-6 space-y-6">
@@ -2500,6 +2666,15 @@ export default function App() {
               shopName={activeTenant.name}
               slug={activeTenant.slug}
               onToast={showToast}
+              onProfileUpdated={(updated) => {
+                setTenants((prev) =>
+                  prev.map((t) =>
+                    t.id === activeTenantId
+                      ? { ...t, name: updated.name, city: updated.city, logoUrl: updated.logoUrl, invoiceSeries: updated.invoiceSeries }
+                      : t
+                  )
+                );
+              }}
             />
           )}
 

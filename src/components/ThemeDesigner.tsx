@@ -170,17 +170,22 @@ export default function ThemeDesigner({
   shopName,
   slug,
   onToast,
+  onProfileUpdated,
 }: {
   shopName: string;
   slug: string;
   onToast: (msg: string) => void;
+  onProfileUpdated?: (updated: { name: string; city: string; logoUrl: string; invoiceSeries: string }) => void;
 }) {
   const [theme, setTheme] = useState<TenantTheme>(DEFAULT_THEME);
   const [profile, setProfile] = useState({
+    name: shopName,
+    city: 'Lima, Perú',
     tagline: 'Estilo, precisión y ritual de barbería',
     logoUrl: '',
     bannerUrl: '',
     whatsappPhone: '',
+    invoiceSeries: 'B001',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -196,10 +201,13 @@ export default function ThemeDesigner({
         if (d.theme) setTheme(d.theme);
         if (d.profile) {
           setProfile({
+            name: d.profile.name || shopName,
+            city: d.profile.city || 'Lima, Perú',
             tagline: d.profile.tagline || 'Estilo, precisión y ritual de barbería',
             logoUrl: d.profile.logoUrl || '',
             bannerUrl: d.profile.bannerUrl || '',
             whatsappPhone: d.profile.whatsappPhone || '',
+            invoiceSeries: d.profile.invoiceSeries || 'B001',
           });
         }
       })
@@ -517,20 +525,53 @@ export default function ThemeDesigner({
             </div>
             <div>
               <label className="mb-1 block text-xs text-zinc-300">Frase comercial</label>
+              <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">Nombre de tu barbería / empresa</label>
+                  <input
+                    value={profile.name}
+                    onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Ej. Royal Cut Barber Studio"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs font-semibold text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">Ciudad / Dirección</label>
+                  <input
+                    value={profile.city}
+                    onChange={(e) => setProfile((p) => ({ ...p, city: e.target.value }))}
+                    placeholder="Ej. Miraflores, Lima"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <label className="mb-1 block text-xs text-zinc-300">Eslogan / Descripción corta</label>
               <input
                 value={profile.tagline}
                 onChange={(e) => setProfile((p) => ({ ...p, tagline: e.target.value }))}
                 className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-300">WhatsApp (ej. 51987654321)</label>
-              <input
-                value={profile.whatsappPhone}
-                onChange={(e) => setProfile((p) => ({ ...p, whatsappPhone: e.target.value }))}
-                placeholder="51987654321"
-                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">WhatsApp (ej. 51987654321)</label>
+                <input
+                  value={profile.whatsappPhone}
+                  onChange={(e) => setProfile((p) => ({ ...p, whatsappPhone: e.target.value }))}
+                  placeholder="51987654321"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-yellow-400">Serie de boletas de esta sede (ej. B001, B002)</label>
+                <input
+                  value={profile.invoiceSeries}
+                  maxLength={6}
+                  onChange={(e) => setProfile((p) => ({ ...p, invoiceSeries: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                  placeholder="B001"
+                  className="w-full rounded-lg border border-yellow-500/40 bg-[#121215] px-3 py-2 font-mono text-xs font-bold uppercase text-yellow-300 focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
@@ -541,7 +582,7 @@ export default function ThemeDesigner({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-5 py-3 text-sm font-bold text-zinc-950 transition-colors cursor-pointer"
           >
             <Sparkles className="h-4 w-4" />
-            {saving ? 'Guardando cambios...' : 'Guardar Plantilla, Colores y Fondo Mate'}
+            {saving ? 'Guardando cambios...' : 'Guardar Perfil, Logo, Colores y Fondo'}
           </button>
         </div>
       </div>
@@ -605,14 +646,14 @@ export default function ThemeDesigner({
               {profile.bannerUrl ? (
                 <img
                   src={profile.bannerUrl}
-                  alt={shopName}
+                  alt={profile.name || shopName}
                   className="max-h-36 w-full rounded-2xl object-cover"
                   style={{ border: `1.5px solid ${hexToRgba(accent, 0.5)}` }}
                 />
               ) : profile.logoUrl ? (
                 <img
                   src={profile.logoUrl}
-                  alt={shopName}
+                  alt={profile.name || shopName}
                   className="h-24 w-24 rounded-full object-cover p-1"
                   style={{ border: `2px solid ${accent}` }}
                 />
@@ -646,7 +687,7 @@ export default function ThemeDesigner({
                   color: theme.preset === 'oro-negro' ? accent : isLight ? '#0F172A' : '#FFFFFF',
                 }}
               >
-                {shopName}
+                {profile.name || shopName}
               </h4>
               <p
                 className="text-[9px] font-bold uppercase tracking-[0.22em]"
@@ -722,7 +763,7 @@ export default function ThemeDesigner({
                 className="relative z-10 w-full py-2 text-center text-[10px] font-extrabold uppercase tracking-widest"
                 style={{ backgroundColor: accent, color: '#140E02' }}
               >
-                {shopName}
+                {profile.name || shopName}
               </div>
             )}
             {isPro && (
@@ -737,7 +778,7 @@ export default function ThemeDesigner({
             {isKing && (
               <div className="relative z-10 flex items-center gap-2 px-5 pb-4">
                 <span className="h-px flex-1" style={{ backgroundColor: accent }} />
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white">{shopName}</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white">{profile.name || shopName}</span>
                 <span className="h-px flex-1" style={{ backgroundColor: accent }} />
               </div>
             )}
@@ -750,7 +791,7 @@ export default function ThemeDesigner({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-xs rounded-2xl border border-[#27272A] bg-[#18181B] p-6 text-center space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-white">QR de {shopName}</h4>
+              <h4 className="text-sm font-bold text-white">QR de {profile.name || shopName}</h4>
               <button type="button" onClick={() => setShowQr(false)} className="text-zinc-400 hover:text-white cursor-pointer">
                 <X className="h-4 w-4" />
               </button>

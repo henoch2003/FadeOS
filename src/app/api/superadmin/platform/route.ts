@@ -31,17 +31,19 @@ export async function PATCH(req: Request) {
       .slice(0, 260);
     const logoUrl = String(body?.logoUrl || '').trim();
     const ogImageUrl = String(body?.ogImageUrl || '').trim();
+    const supportWhatsapp = String(body?.supportWhatsapp || '').replace(/[^0-9+]/g, '').slice(0, 24);
 
     const sql = await ensureDbReady();
     await sql`
-      INSERT INTO platform_settings (id, site_name, seo_title, seo_description, logo_url, og_image_url, updated_at)
-      VALUES ('main', ${siteName}, ${seoTitle}, ${seoDescription}, ${logoUrl}, ${ogImageUrl}, NOW())
+      INSERT INTO platform_settings (id, site_name, seo_title, seo_description, logo_url, og_image_url, support_whatsapp, updated_at)
+      VALUES ('main', ${siteName}, ${seoTitle}, ${seoDescription}, ${logoUrl}, ${ogImageUrl}, ${supportWhatsapp}, NOW())
       ON CONFLICT (id) DO UPDATE SET
         site_name = EXCLUDED.site_name,
         seo_title = EXCLUDED.seo_title,
         seo_description = EXCLUDED.seo_description,
         logo_url = EXCLUDED.logo_url,
         og_image_url = EXCLUDED.og_image_url,
+        support_whatsapp = EXCLUDED.support_whatsapp,
         updated_at = NOW()
     `;
 

@@ -261,6 +261,29 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS stamp_number INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_number TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS owner_group_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS invoice_series TEXT NOT NULL DEFAULT 'B001'`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS max_branches INTEGER NOT NULL DEFAULT 1`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS subscription_ends_at TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2) NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS support_whatsapp TEXT NOT NULL DEFAULT ''`;
+  await sql`
+    CREATE TABLE IF NOT EXISTS saas_invoices (
+      id TEXT PRIMARY KEY,
+      number TEXT NOT NULL,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      tenant_name TEXT NOT NULL,
+      concept TEXT NOT NULL,
+      amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL DEFAULT 'Yape',
+      period_from TEXT NOT NULL DEFAULT '',
+      period_to TEXT NOT NULL DEFAULT '',
+      issued_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Pagado',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
   await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
 

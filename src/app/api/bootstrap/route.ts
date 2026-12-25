@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     const sql = await ensureDbReady();
 
     const [tenants, services, barbers, clients, bookings, products, socials, invoices, agentRows, campaigns] = await Promise.all([
-      sql`SELECT id, slug, name, city, plan, modules_json, theme_json, tagline, logo_url, banner_url, whatsapp_phone FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
+      sql`SELECT id, slug, name, city, plan, modules_json, theme_json, tagline, logo_url, banner_url, whatsapp_phone, owner_group_id, invoice_series, max_branches, subscription_ends_at, monthly_fee FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
       sql`SELECT * FROM services WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
       sql`SELECT * FROM barbers WHERE tenant_id = ${tenantId} ORDER BY name ASC`,
       sql`SELECT * FROM clients WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
@@ -36,13 +36,57 @@ export async function GET(req: Request) {
     const currentTenant = tenants[0] || null;
     const modules = normalizeModules(currentTenant?.modules_json);
     const theme = normalizeTheme(currentTenant?.theme_json);
+    const ownerGroupId = String(currentTenant?.owner_group_id || '').trim();
+    const maxBranches = Math.max(1, Number(currentTenant?.max_branches || 1));
+    const visibleTenants = ownerGroupId && maxBranches > 1
+      ? await sql`
+          SELECT id, slug, name, city, plan, tagline, logo_url, banner_url, whatsapp_phone, owner_group_id, invoice_series, max_branches
+          FROM tenants
+          WHERE owner_group_id = ${ownerGroupId} AND is_active = TRUE
+          ORDER BY created_at ASC
+          LIMIT ${maxBranches}
+        `
+      : tenants;
+
+    const platRows = await sql`SELECT support_whatsapp FROM platform_settings WHERE id = 'main' LIMIT 1`;
+    const supportWhatsapp = String(platRows[0]?.support_whatsapp || '').trim();
+    const endsAt = String(currentTenant?.subscription_ends_at || '').trim();
+    const monthlyFee = Number(currentTenant?.monthly_fee || 0);
+    let subStatus: 'unlimited' | 'active' | 'expiring' | 'expired' = 'unlimited';
+    let daysLeft: number | null = null;
+    if (endsAt && /^\d{4}-\d{2}-\d{2}$/.test(endsAt)) {
+      const limaParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const ty = Number(limaParts.find((p) => p.type === 'year')?.value || 2026);
+      const tm = Number(limaParts.find((p) => p.type === 'month')?.value || 1);
+      const td = Number(limaParts.find((p) => p.type === 'day')?.value || 1);
+      const [ey, em, ed] = endsAt.split('-').map(Number);
+      const todayMs = Date.UTC(ty, tm - 1, td);
+      const endMs = Date.UTC(ey, em - 1, ed);
+      daysLeft = Math.floor((endMs - todayMs) / 86400000);
+      if (daysLeft < 0) subStatus = 'expired';
+      else if (daysLeft <= 5) subStatus = 'expiring';
+      else subStatus = 'active';
+    }
 
     return NextResponse.json({
       dbConnected: true,
       session,
+      activeTenantId: tenantId,
       modules,
       theme,
-      tenants: tenants.map((t) => ({
+      subscription: {
+        endsAt,
+        monthlyFee,
+        daysLeft,
+        status: subStatus,
+        supportWhatsapp,
+      },
+      tenants: visibleTenants.map((t) => ({
         id: t.id,
         slug: t.slug,
         name: t.name,
@@ -52,6 +96,9 @@ export async function GET(req: Request) {
         logoUrl: t.logo_url || '',
         bannerUrl: t.banner_url || '',
         whatsappPhone: t.whatsapp_phone || '',
+        ownerGroupId: t.owner_group_id || '',
+        invoiceSeries: t.invoice_series || 'B001',
+        maxBranches: Math.max(1, Number(t.max_branches || 1)),
       })),
       services: services.map((s) => ({
         id: s.id,

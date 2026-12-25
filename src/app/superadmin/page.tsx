@@ -21,6 +21,10 @@ import {
   Trash2,
   LogIn,
   Camera,
+  Receipt,
+  CalendarClock,
+  Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import InstallAppButton from '@/components/InstallAppButton';
 import {
@@ -44,9 +48,29 @@ interface TenantRow {
   whatsapp_phone: string;
   seo_title: string;
   seo_description: string;
+  owner_group_id?: string;
+  invoice_series?: string;
+  max_branches?: number;
+  subscription_ends_at?: string;
+  monthly_fee?: number;
   created_at: string;
   owner_name: string | null;
   owner_email: string | null;
+}
+
+interface SaasInvoiceRow {
+  id: string;
+  number: string;
+  tenantId: string;
+  tenantName: string;
+  concept: string;
+  amount: number;
+  paymentMethod: string;
+  periodFrom: string;
+  periodTo: string;
+  issuedDate: string;
+  status: string;
+  notes: string;
 }
 
 interface PlatformSeo {
@@ -55,6 +79,166 @@ interface PlatformSeo {
   seoDescription: string;
   logoUrl: string;
   ogImageUrl: string;
+  supportWhatsapp?: string;
+}
+
+function getLimaTodayYmd(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((x) => x.type === 'year')?.value || '2026';
+  const m = parts.find((x) => x.type === 'month')?.value || '01';
+  const d = parts.find((x) => x.type === 'day')?.value || '01';
+  return `${y}-${m}-${d}`;
+}
+
+function formatYmdPe(ymd?: string): string {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || '—';
+  const [y, m, d] = ymd.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function getSubInfo(endsAt?: string): { status: 'unlimited' | 'active' | 'expiring' | 'expired'; daysLeft: number | null } {
+  const clean = String(endsAt || '').trim();
+  if (!clean || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) return { status: 'unlimited', daysLeft: null };
+  const [ty, tm, td] = getLimaTodayYmd().split('-').map(Number);
+  const [ey, em, ed] = clean.split('-').map(Number);
+  const daysLeft = Math.floor((Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / 86400000);
+  if (daysLeft < 0) return { status: 'expired', daysLeft };
+  if (daysLeft <= 5) return { status: 'expiring', daysLeft };
+  return { status: 'active', daysLeft };
+}
+
+function escHtml(v: string): string {
+  return String(v || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function printSaasInvoice(inv: SaasInvoiceRow, plat: PlatformSeo) {
+  const win = window.open('', '_blank', 'width=820,height=920');
+  if (!win) return;
+  const isFactura = inv.number.startsWith('F');
+  const subtotal = inv.amount / 1.18;
+  const igv = inv.amount - subtotal;
+  const brand = plat.siteName || 'FadeOS';
+  const periodLine =
+    inv.periodFrom && inv.periodTo && inv.periodFrom !== inv.periodTo
+      ? `${formatYmdPe(inv.periodFrom)} al ${formatYmdPe(inv.periodTo)}`
+      : formatYmdPe(inv.issuedDate);
+
+  win.document.write(`<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>${escHtml(inv.number)} - ${escHtml(inv.tenantName)}</title>
+<style>
+  @page { size: A4; margin: 16mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; margin: 0; background: #fff; }
+  .wrap { max-width: 720px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; padding: 32px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 18px; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; border: 2px solid #eab308; }
+  .logo-fb { width: 54px; height: 54px; border-radius: 12px; background: #111827; color: #eab308; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; }
+  .doc-box { text-align: right; border: 2px solid #111827; border-radius: 10px; padding: 10px 16px; }
+  .doc-type { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #6b7280; }
+  .doc-num { font-size: 18px; font-weight: 800; font-family: monospace; margin-top: 2px; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin-bottom: 22px; font-size: 13px; }
+  .meta label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: #6b7280; font-weight: 700; }
+  .meta strong { display: block; margin-top: 2px; font-size: 14px; color: #111827; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
+  th { text-align: left; padding: 10px 12px; background: #111827; color: #fff; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+  td { padding: 12px; border-bottom: 1px solid #e5e7eb; }
+  .num { text-align: right; font-family: monospace; }
+  .totals { margin-left: auto; width: 260px; font-size: 13px; }
+  .totals .row { display: flex; justify-content: space-between; padding: 5px 0; color: #374151; }
+  .totals .grand { border-top: 2px solid #111827; margin-top: 6px; padding-top: 8px; font-size: 17px; font-weight: 800; color: #111827; }
+  .stamp { display: inline-block; margin-top: 14px; padding: 6px 14px; border: 2px solid #059669; color: #059669; border-radius: 8px; font-weight: 800; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+  .foot { margin-top: 28px; padding-top: 14px; border-top: 1px dashed #d1d5db; font-size: 11px; color: #6b7280; text-align: center; }
+  .no-print { text-align: center; margin-top: 18px; }
+  .btn { background: #111827; color: #fff; border: 0; padding: 10px 20px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+  @media print { .no-print { display: none; } .wrap { border: 0; padding: 0; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div class="brand">
+        ${plat.logoUrl ? `<img class="logo" src="${escHtml(plat.logoUrl)}" alt="" />` : `<div class="logo-fb">${escHtml(brand.slice(0, 2).toUpperCase())}</div>`}
+        <div>
+          <div style="font-size:20px;font-weight:800;">${escHtml(brand)}</div>
+          <div style="font-size:12px;color:#6b7280;">Plataforma SaaS de Gestión para Barberías</div>
+          ${plat.supportWhatsapp ? `<div style="font-size:11px;color:#6b7280;margin-top:2px;">WhatsApp: +${escHtml(plat.supportWhatsapp.replace(/[^0-9]/g, ''))}</div>` : ''}
+        </div>
+      </div>
+      <div class="doc-box">
+        <div class="doc-type">${isFactura ? 'Factura de Servicio' : 'Recibo de Membresía'}</div>
+        <div class="doc-num">${escHtml(inv.number)}</div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div>
+        <label>Cliente / Barbería</label>
+        <strong>${escHtml(inv.tenantName)}</strong>
+      </div>
+      <div>
+        <label>Fecha de emisión</label>
+        <strong>${escHtml(formatYmdPe(inv.issuedDate))}</strong>
+      </div>
+      <div>
+        <label>Período cubierto</label>
+        <strong>${escHtml(periodLine)}</strong>
+      </div>
+      <div>
+        <label>Método de pago</label>
+        <strong>${escHtml(inv.paymentMethod)}</strong>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Descripción</th>
+          <th class="num">Cant.</th>
+          <th class="num">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <strong>${escHtml(inv.concept)}</strong>
+            ${inv.notes ? `<div style="font-size:11px;color:#6b7280;margin-top:3px;">${escHtml(inv.notes)}</div>` : ''}
+          </td>
+          <td class="num">1</td>
+          <td class="num">S/ ${inv.amount.toFixed(2)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="row"><span>Op. Gravada (Subtotal)</span><span>S/ ${subtotal.toFixed(2)}</span></div>
+      <div class="row"><span>IGV (18%)</span><span>S/ ${igv.toFixed(2)}</span></div>
+      <div class="row grand"><span>TOTAL PAGADO</span><span>S/ ${inv.amount.toFixed(2)}</span></div>
+    </div>
+
+    <div><span class="stamp">✓ Pagado · ${escHtml(inv.paymentMethod)}</span></div>
+
+    <div class="foot">
+      Gracias por confiar en ${escHtml(brand)}. Documento emitido electrónicamente desde el panel administrativo.
+    </div>
+  </div>
+  <div class="no-print">
+    <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+  </div>
+</body>
+</html>`);
+  win.document.close();
 }
 
 export default function SuperAdminPage() {
@@ -73,6 +257,7 @@ export default function SuperAdminPage() {
       'Gestiona tu barbería con reservas online animadas, catálogo de cortes con fotos, tienda online, equipo, facturación PDF y Agente IA.',
     logoUrl: '',
     ogImageUrl: '',
+    supportWhatsapp: '',
   });
   const [showPlatformSeo, setShowPlatformSeo] = useState(false);
   const [savingPlatform, setSavingPlatform] = useState(false);
@@ -85,6 +270,27 @@ export default function SuperAdminPage() {
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [parentTenantId, setParentTenantId] = useState('');
+  const [invoiceSeries, setInvoiceSeries] = useState('B001');
+  const [maxBranches, setMaxBranches] = useState<number>(1);
+  const [monthlyFee, setMonthlyFee] = useState<string>('');
+  const [subscriptionEndsAt, setSubscriptionEndsAt] = useState<string>('');
+  const [rightTab, setRightTab] = useState<'tenants' | 'invoices'>('tenants');
+  const [subFilter, setSubFilter] = useState<'all' | 'expiring' | 'expired'>('all');
+  const [saasInvoices, setSaasInvoices] = useState<SaasInvoiceRow[]>([]);
+  const [subDrafts, setSubDrafts] = useState<Record<string, { endsAt: string; fee: string }>>({});
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [invForm, setInvForm] = useState({
+    tenantId: '',
+    docType: 'RECIBO' as 'RECIBO' | 'FACTURA',
+    concept: 'Renovación mensual FadeOS (1 mes)',
+    amount: '',
+    paymentMethod: 'Yape',
+    extendMonths: 1,
+    notes: '',
+  });
+  const [savingInv, setSavingInv] = useState(false);
+  const [lastIssuedInv, setLastIssuedInv] = useState<SaasInvoiceRow | null>(null);
   const [newModules, setNewModules] = useState<TenantModules>({ ...DEFAULT_MODULES });
   const [creating, setCreating] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -115,9 +321,10 @@ export default function SuperAdminPage() {
     setLoading(true);
     setError('');
     try {
-      const [tRes, pRes] = await Promise.all([
+      const [tRes, pRes, iRes] = await Promise.all([
         fetch('/api/superadmin/tenants', { headers: { 'x-superadmin-key': keyToUse } }),
         fetch('/api/superadmin/platform', { headers: { 'x-superadmin-key': keyToUse } }),
+        fetch('/api/superadmin/invoices', { headers: { 'x-superadmin-key': keyToUse } }),
       ]);
       const tData = await tRes.json();
       if (!tRes.ok) {
@@ -125,10 +332,23 @@ export default function SuperAdminPage() {
         setUnlocked(false);
         return;
       }
-      setTenants(tData.tenants || []);
+      const loadedTenants: TenantRow[] = tData.tenants || [];
+      setTenants(loadedTenants);
+      const drafts: Record<string, { endsAt: string; fee: string }> = {};
+      for (const row of loadedTenants) {
+        drafts[row.id] = {
+          endsAt: row.subscription_ends_at || '',
+          fee: row.monthly_fee ? String(row.monthly_fee) : '',
+        };
+      }
+      setSubDrafts(drafts);
       if (pRes.ok) {
         const pData = await pRes.json();
         if (pData.platform) setPlatform(pData.platform);
+      }
+      if (iRes.ok) {
+        const iData = await iRes.json();
+        setSaasInvoices(iData.invoices || []);
       }
       setUnlocked(true);
     } catch {
@@ -260,7 +480,20 @@ export default function SuperAdminPage() {
           'Content-Type': 'application/json',
           'x-superadmin-key': adminKey.trim(),
         },
-        body: JSON.stringify({ shopName, city, plan, ownerName, email, password, modules: newModules }),
+        body: JSON.stringify({
+          shopName,
+          city,
+          plan,
+          ownerName,
+          email,
+          password,
+          modules: newModules,
+          parentTenantId,
+          invoiceSeries,
+          maxBranches,
+          monthlyFee: Number(monthlyFee || 0),
+          subscriptionEndsAt,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -278,6 +511,11 @@ export default function SuperAdminPage() {
       setOwnerName('');
       setEmail('');
       setPassword('');
+      setParentTenantId('');
+      setInvoiceSeries('B001');
+      setMaxBranches(1);
+      setMonthlyFee('');
+      setSubscriptionEndsAt('');
       await loadAll(adminKey.trim());
     } catch {
       setError('Error de conexión al crear la barbería.');
@@ -400,6 +638,160 @@ export default function SuperAdminPage() {
       await loadAll(adminKey.trim());
     } finally {
       setSavingId(null);
+    }
+  }
+
+  function getGroupStats(t: TenantRow) {
+    const grp = (t.owner_group_id || '').trim();
+    const siblings = grp ? tenants.filter((row) => (row.owner_group_id || '').trim() === grp) : [t];
+    const usedActive = siblings.filter((row) => row.is_active).length;
+    const maxB = Math.max(1, Number(t.max_branches || 1));
+    const nextIdx = siblings.length + 1;
+    const nextSeries = `B${String(nextIdx).padStart(3, '0')}`;
+    return { usedActive, totalInGroup: siblings.length, maxBranches: maxB, nextSeries };
+  }
+
+  async function updateBranchQuota(t: TenantRow, nextMax: number) {
+    const clamped = Math.min(20, Math.max(1, nextMax));
+    setSavingId(t.id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/tenants', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-superadmin-key': adminKey.trim(),
+        },
+        body: JSON.stringify({ id: t.id, max_branches: clamped }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo actualizar el cupo de sedes.');
+        return;
+      }
+      setNotice(
+        clamped > 1
+          ? `✅ Multi-Sede habilitado para "${t.name}": cupo actualizado a ${clamped} sedes.`
+          : `✅ "${t.name}" configurado a 1 sola sede (Multi-Sede desactivado).`
+      );
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al actualizar el cupo de sedes.');
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  function startAddingBranchFor(t: TenantRow) {
+    const stats = getGroupStats(t);
+    setParentTenantId(t.id);
+    setInvoiceSeries(stats.nextSeries);
+    setCity(t.city || 'Lima, Perú');
+    setShopName('');
+    setNotice(`Listo para crear la sede #${stats.usedActive + 1} de "${t.name}" con serie ${stats.nextSeries}.`);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  async function saveSubscription(t: TenantRow) {
+    const draft = subDrafts[t.id] || { endsAt: t.subscription_ends_at || '', fee: String(t.monthly_fee || '') };
+    setSavingId(t.id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/tenants', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-superadmin-key': adminKey.trim() },
+        body: JSON.stringify({
+          id: t.id,
+          subscription_ends_at: draft.endsAt,
+          monthly_fee: Number(draft.fee || 0),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo guardar la membresía.');
+        return;
+      }
+      setNotice(`✅ Membresía de "${t.name}" actualizada (${draft.endsAt ? `vence ${formatYmdPe(draft.endsAt)}` : 'sin vencimiento'}).`);
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al guardar la membresía.');
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  function openInvoiceModalFor(t?: TenantRow) {
+    const target = t || tenants[0];
+    setInvForm({
+      tenantId: target?.id || '',
+      docType: 'RECIBO',
+      concept: `Membresía mensual ${platform.siteName || 'FadeOS'} — Plan ${target?.plan || 'PRO'} (1 mes)`,
+      amount: target?.monthly_fee ? String(target.monthly_fee) : '',
+      paymentMethod: 'Yape',
+      extendMonths: 1,
+      notes: '',
+    });
+    setInvoiceModalOpen(true);
+  }
+
+  async function handleEmitSaasInvoice(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingInv(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-superadmin-key': adminKey.trim() },
+        body: JSON.stringify({
+          tenantId: invForm.tenantId,
+          docType: invForm.docType,
+          concept: invForm.concept,
+          amount: Number(invForm.amount || 0),
+          paymentMethod: invForm.paymentMethod,
+          extendMonths: invForm.extendMonths,
+          notes: invForm.notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo emitir el comprobante.');
+        return;
+      }
+      setInvoiceModalOpen(false);
+      if (data.invoice) setLastIssuedInv(data.invoice);
+      setNotice(
+        `✅ Comprobante ${data.invoice?.number || ''} emitido${
+          invForm.extendMonths > 0 && data.newSubscriptionEndsAt
+            ? ` y membresía renovada hasta ${formatYmdPe(data.newSubscriptionEndsAt)}`
+            : ''
+        }.`
+      );
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al emitir el comprobante.');
+    } finally {
+      setSavingInv(false);
+    }
+  }
+
+  async function handleDeleteSaasInvoice(id: string) {
+    setError('');
+    try {
+      const res = await fetch(`/api/superadmin/invoices?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-superadmin-key': adminKey.trim() },
+      });
+      if (res.ok) {
+        setNotice('🗑️ Comprobante eliminado.');
+        await loadAll(adminKey.trim());
+      }
+    } catch {
+      setError('No se pudo eliminar el comprobante.');
     }
   }
 
@@ -577,7 +969,88 @@ export default function SuperAdminPage() {
               </button>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-12">
+            {lastIssuedInv && (
+          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm">
+              <p className="font-semibold text-emerald-300">
+                🧾 Comprobante {lastIssuedInv.number} emitido para {lastIssuedInv.tenantName}
+              </p>
+              <p className="text-xs text-zinc-300">
+                {lastIssuedInv.concept} · S/ {lastIssuedInv.amount.toFixed(2)} ({lastIssuedInv.paymentMethod})
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => printSaasInvoice(lastIssuedInv, platform)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-3.5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Imprimir / Descargar PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastIssuedInv(null)}
+                className="rounded-lg border border-[#27272A] px-2.5 py-2 text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* KPI Membership & Revenue Strip */}
+        {(() => {
+          const activeSub = tenants.filter((t) => {
+            const s = getSubInfo(t.subscription_ends_at).status;
+            return s === 'active' || s === 'unlimited';
+          }).length;
+          const expiringSub = tenants.filter((t) => getSubInfo(t.subscription_ends_at).status === 'expiring').length;
+          const expiredSub = tenants.filter((t) => getSubInfo(t.subscription_ends_at).status === 'expired').length;
+          const totalCollected = saasInvoices.reduce((acc, inv) => acc + Number(inv.amount || 0), 0);
+          return (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => { setRightTab('tenants'); setSubFilter('all'); }}
+                className="rounded-2xl border border-[#27272A] bg-[#18181B] p-4 text-left hover:border-emerald-500/40 cursor-pointer"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Al día</p>
+                <p className="mt-1 text-2xl font-bold text-emerald-400">{activeSub}</p>
+                <p className="text-[11px] text-zinc-500">Membresías activas</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setRightTab('tenants'); setSubFilter('expiring'); }}
+                className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-left hover:border-amber-500/60 cursor-pointer"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Por vencer (≤ 5d)</p>
+                <p className="mt-1 text-2xl font-bold text-amber-400">{expiringSub}</p>
+                <p className="text-[11px] text-zinc-400">Clic para ver a quién cobrar</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setRightTab('tenants'); setSubFilter('expired'); }}
+                className="rounded-2xl border border-red-500/30 bg-red-500/5 p-4 text-left hover:border-red-500/60 cursor-pointer"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-red-300">Vencidas (Bloqueadas)</p>
+                <p className="mt-1 text-2xl font-bold text-red-400">{expiredSub}</p>
+                <p className="text-[11px] text-zinc-400">Ven aviso de pago al entrar</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab('invoices')}
+                className="rounded-2xl border border-yellow-500/30 bg-yellow-500/5 p-4 text-left hover:border-yellow-500/60 cursor-pointer"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-yellow-300">Facturas / Recibos SaaS</p>
+                <p className="mt-1 text-2xl font-bold text-yellow-400">S/ {totalCollected.toFixed(2)}</p>
+                <p className="text-[11px] text-zinc-400">{saasInvoices.length} comprobante(s) emitidos</p>
+              </button>
+            </div>
+          );
+        })()}
+
+        <div className="grid gap-6 lg:grid-cols-12">
               <div className="lg:col-span-7 space-y-4">
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
@@ -606,6 +1079,18 @@ export default function SuperAdminPage() {
                     rows={2}
                     value={platform.seoDescription}
                     onChange={(e) => setPlatform({ ...platform, seoDescription: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-yellow-400 font-medium">
+                    Tu WhatsApp de cobranza / soporte (sale en el aviso de membresía vencida)
+                  </label>
+                  <input
+                    value={platform.supportWhatsapp || ''}
+                    onChange={(e) => setPlatform({ ...platform, supportWhatsapp: e.target.value })}
+                    placeholder="Ej. 51987654321"
                     className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
                   />
                 </div>
@@ -738,7 +1223,60 @@ export default function SuperAdminPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Nombre de la barbería</label>
+              <label className="mb-1 block text-xs text-yellow-400 font-semibold">¿Nueva empresa o sede adicional?</label>
+              <select
+                value={parentTenantId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setParentTenantId(val);
+                  if (val) {
+                    const parent = tenants.find((x) => x.id === val);
+                    if (parent) {
+                      const stats = getGroupStats(parent);
+                      setInvoiceSeries(stats.nextSeries);
+                      setCity(parent.city || 'Lima, Perú');
+                    } else {
+                      setInvoiceSeries('B002');
+                    }
+                  } else {
+                    setInvoiceSeries('B001');
+                  }
+                }}
+                className="w-full rounded-xl border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white"
+              >
+                <option value="">Nueva empresa independiente (crea admin nuevo)</option>
+                {tenants.map((t) => {
+                  const st = getGroupStats(t);
+                  const hasSlot = st.usedActive < st.maxBranches;
+                  return (
+                    <option key={t.id} value={t.id} disabled={!hasSlot}>
+                      + Sede de {t.name} ({st.usedActive}/{st.maxBranches} sedes{hasSlot ? '' : ' · Límite lleno'})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {parentTenantId && (
+              <div className="rounded-xl border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-[11px] text-yellow-200 flex items-center justify-between gap-2">
+                <span>
+                  Vinculando nueva sede a <strong>{tenants.find((x) => x.id === parentTenantId)?.name}</strong> (usará el mismo login del dueño).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setParentTenantId('');
+                    setInvoiceSeries('B001');
+                  }}
+                  className="shrink-0 rounded bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300 hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Nombre de la barbería / sede</label>
               <input
                 required
                 value={shopName}
@@ -771,41 +1309,100 @@ export default function SuperAdminPage() {
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Nombre del administrador</label>
-              <input
-                required
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-                placeholder="Ej. Luis García"
-                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
-              />
+            <div className={`grid gap-3 ${!parentTenantId ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Serie de boletas</label>
+                <input
+                  value={invoiceSeries}
+                  maxLength={6}
+                  onChange={(e) => setInvoiceSeries(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                  placeholder="B001"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 font-mono text-xs font-bold uppercase text-yellow-300 focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+              {!parentTenantId && (
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Cupo de sedes</label>
+                  <select
+                    value={maxBranches}
+                    onChange={(e) => setMaxBranches(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  >
+                    <option value={1}>1 sede</option>
+                    <option value={2}>2 sedes</option>
+                    <option value={3}>3 sedes</option>
+                    <option value={4}>4 sedes</option>
+                    <option value={5}>5 sedes</option>
+                  </select>
+                </div>
+              )}
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Correo de acceso</label>
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="dueno@barberia.pe"
-                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
-              />
-            </div>
+            {!parentTenantId && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Mensualidad (S/)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={monthlyFee}
+                    onChange={(e) => setMonthlyFee(e.target.value)}
+                    placeholder="Ej. 150"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Vence membresía</label>
+                  <input
+                    type="date"
+                    value={subscriptionEndsAt}
+                    onChange={(e) => setSubscriptionEndsAt(e.target.value)}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Contraseña asignada</label>
-              <input
-                required
-                type="text"
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
-              />
-            </div>
+            {!parentTenantId && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Nombre del administrador</label>
+                  <input
+                    required
+                    value={ownerName}
+                    onChange={(e) => setOwnerName(e.target.value)}
+                    placeholder="Ej. Luis García"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Correo de acceso</label>
+                  <input
+                    required
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="dueno@barberia.pe"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Contraseña asignada</label>
+                  <input
+                    required
+                    type="text"
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="rounded-xl border border-[#27272A] bg-[#121215] p-3.5 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-yellow-400">
@@ -838,25 +1435,136 @@ export default function SuperAdminPage() {
               disabled={creating}
               className="w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors cursor-pointer"
             >
-              {creating ? 'Creando sistema...' : 'Crear Barbería y Usuario Admin'}
+              {creating ? 'Guardando...' : parentTenantId ? 'Agregar Sede Vinculada' : 'Crear Barbería y Usuario Admin'}
             </button>
           </form>
 
-          {/* Registered Tenants */}
+          {/* Registered Tenants & SaaS Invoices */}
           <div className="lg:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Building2 className="h-5 w-5 text-yellow-400" />
-                <h2 className="text-base font-semibold text-white">
-                  Barberías Registradas ({tenants.length})
-                </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#27272A] pb-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setRightTab('tenants')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    rightTab === 'tenants'
+                      ? 'bg-[#EAB308] text-zinc-950'
+                      : 'border border-[#27272A] bg-[#18181B] text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <Building2 className="h-3.5 w-3.5" />
+                  Barberías y Membresías ({tenants.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab('invoices')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    rightTab === 'invoices'
+                      ? 'bg-[#EAB308] text-zinc-950'
+                      : 'border border-[#27272A] bg-[#18181B] text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <Receipt className="h-3.5 w-3.5" />
+                  Facturas y Recibos ({saasInvoices.length})
+                </button>
               </div>
-              <span className="text-xs text-zinc-400">
-                Edita foto/SEO del link o activa y desactiva módulos al instante
-              </span>
+              <button
+                type="button"
+                onClick={() => openInvoiceModalFor()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-300 cursor-pointer"
+              >
+                <Receipt className="h-3.5 w-3.5" />
+                + Emitir Factura / Recibo
+              </button>
             </div>
 
-            {tenants.map((t) => (
+            {rightTab === 'tenants' && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {(['all', 'expiring', 'expired'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setSubFilter(f)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer border ${
+                      subFilter === f
+                        ? 'border-yellow-500 bg-yellow-500/15 text-yellow-300'
+                        : 'border-[#27272A] bg-[#18181B] text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {f === 'all' ? 'Todas' : f === 'expiring' ? 'Por vencer (≤ 5d)' : 'Vencidas'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {rightTab === 'invoices' ? (
+              <div className="rounded-2xl border border-[#27272A] bg-[#18181B] overflow-hidden">
+                {saasInvoices.length === 0 ? (
+                  <div className="py-12 text-center text-sm text-zinc-500">
+                    Aún no has emitido facturas o recibos a tus clientes. Pulsa &quot;+ Emitir Factura / Recibo&quot; para crear el primero.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#27272A]">
+                    {saasInvoices.map((inv) => (
+                      <div key={inv.id} className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#121215]/50">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="rounded bg-yellow-500/15 px-2 py-0.5 font-mono text-xs font-bold text-yellow-300">
+                              {inv.number}
+                            </span>
+                            <span className="text-sm font-bold text-white">{inv.tenantName}</span>
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              {inv.paymentMethod}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-400">{inv.concept}</p>
+                          <p className="text-[11px] text-zinc-500">
+                            Emitido: {formatYmdPe(inv.issuedDate)}
+                            {inv.periodTo && inv.periodTo !== inv.periodFrom
+                              ? ` · Vigencia: ${formatYmdPe(inv.periodFrom)} → ${formatYmdPe(inv.periodTo)}`
+                              : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-bold text-emerald-400">
+                            S/ {inv.amount.toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => printSaasInvoice(inv, platform)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-2.5 py-1.5 text-xs font-semibold text-zinc-950 cursor-pointer"
+                          >
+                            <Printer className="h-3.5 w-3.5" /> PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSaasInvoice(inv.id)}
+                            className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400 hover:bg-red-500/20 cursor-pointer"
+                            title="Eliminar comprobante"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+            {tenants
+              .filter((t) => {
+                if (subFilter === 'all') return true;
+                return getSubInfo(t.subscription_ends_at).status === subFilter;
+              })
+              .map((t) => {
+              const subInfo = getSubInfo(t.subscription_ends_at);
+              const subDraft = subDrafts[t.id] || {
+                endsAt: t.subscription_ends_at || '',
+                fee: t.monthly_fee ? String(t.monthly_fee) : '',
+              };
+              const branchStats = getGroupStats(t);
+              return (
               <div
                 key={t.id}
                 className="rounded-2xl border border-[#27272A] bg-[#18181B] p-5 space-y-4"
@@ -880,6 +1588,20 @@ export default function SuperAdminPage() {
                         <span className="rounded-md bg-yellow-500/15 px-2 py-0.5 text-[11px] font-semibold text-yellow-400">
                           {t.plan}
                         </span>
+                        <span className="rounded-md border border-yellow-500/35 bg-[#121215] px-2 py-0.5 font-mono text-[11px] font-bold text-yellow-300">
+                          Serie {t.invoice_series || 'B001'}
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            branchStats.maxBranches > 1
+                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          {branchStats.maxBranches > 1
+                            ? `Multi-Sede ${branchStats.usedActive}/${branchStats.maxBranches}`
+                            : '1 sede'}
+                        </span>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                             t.is_active
@@ -888,6 +1610,27 @@ export default function SuperAdminPage() {
                           }`}
                         >
                           {t.is_active ? 'Activa' : 'Suspendida'}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            subInfo.status === 'expired'
+                              ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                              : subInfo.status === 'expiring'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                              : subInfo.status === 'active'
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          {subInfo.status === 'expired'
+                            ? `Vencida (hace ${Math.abs(subInfo.daysLeft || 0)}d)`
+                            : subInfo.status === 'expiring'
+                            ? subInfo.daysLeft === 0
+                              ? 'Vence hoy'
+                              : `Por vencer (${subInfo.daysLeft}d)`
+                            : subInfo.status === 'active'
+                            ? `Vence ${formatYmdPe(t.subscription_ends_at)}`
+                            : 'Sin vencimiento'}
                         </span>
                         {savingId === t.id && (
                           <span className="text-[11px] text-zinc-400">Guardando...</span>
@@ -948,6 +1691,107 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#121215] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CalendarClock className="h-4 w-4 text-yellow-400 shrink-0" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Membresía:
+                    </span>
+                    <input
+                      type="date"
+                      value={subDraft.endsAt}
+                      onChange={(e) =>
+                        setSubDrafts((prev) => ({
+                          ...prev,
+                          [t.id]: { ...subDraft, endsAt: e.target.value },
+                        }))
+                      }
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-2 py-1 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                      title="Fecha de vencimiento"
+                    />
+                    <div className="inline-flex items-center rounded-lg border border-[#27272A] bg-[#18181B] px-2 py-1">
+                      <span className="text-[11px] text-zinc-500 mr-1">S/</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={subDraft.fee}
+                        onChange={(e) =>
+                          setSubDrafts((prev) => ({
+                            ...prev,
+                            [t.id]: { ...subDraft, fee: e.target.value },
+                          }))
+                        }
+                        placeholder="0"
+                        className="w-16 bg-transparent text-xs font-mono text-yellow-300 focus:outline-none"
+                        title="Mensualidad en soles"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingId === t.id}
+                      onClick={() => saveSubscription(t)}
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] hover:border-yellow-500/50 px-2.5 py-1 text-xs font-semibold text-zinc-200 cursor-pointer"
+                    >
+                      Guardar
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openInvoiceModalFor(t)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-300 cursor-pointer"
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                    Cobrar y Emitir Recibo
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#121215] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Control Multi-Sede:
+                    </span>
+                    <div className="inline-flex items-center rounded-lg border border-[#27272A] bg-[#18181B]">
+                      <button
+                        type="button"
+                        disabled={savingId === t.id || branchStats.maxBranches <= 1}
+                        onClick={() => updateBranchQuota(t, branchStats.maxBranches - 1)}
+                        className="px-2.5 py-1 text-xs font-bold text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer"
+                        title="Reducir cupo de sedes"
+                      >
+                        −
+                      </button>
+                      <span className="border-x border-[#27272A] px-3 py-1 text-xs font-bold text-yellow-300">
+                        {branchStats.usedActive} / {branchStats.maxBranches}{' '}
+                        {branchStats.maxBranches === 1 ? 'sede' : 'sedes'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingId === t.id || branchStats.maxBranches >= 20}
+                        onClick={() => updateBranchQuota(t, branchStats.maxBranches + 1)}
+                        className="px-2.5 py-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 disabled:opacity-35 cursor-pointer"
+                        title="Habilitar +1 sede adicional"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  {branchStats.usedActive < branchStats.maxBranches ? (
+                    <button
+                      type="button"
+                      onClick={() => startAddingBranchFor(t)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-3 py-1.5 text-xs font-semibold text-zinc-950 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Agregar Sede #{branchStats.usedActive + 1} ({branchStats.nextSeries})
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-zinc-400">
+                      Pulsa <strong className="text-emerald-400">+</strong> para habilitar otra sede
+                    </span>
+                  )}
+                </div>
+
                 <div className="border-t border-[#27272A] pt-3">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     Acceso a módulos
@@ -974,12 +1818,15 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             {tenants.length === 0 && (
               <div className="rounded-2xl border border-[#27272A] bg-[#18181B] py-12 text-center text-sm text-zinc-500">
                 No hay barberías registradas aún.
               </div>
+            )}
+              </>
             )}
           </div>
         </div>
@@ -1187,6 +2034,149 @@ export default function SuperAdminPage() {
                 className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-5 py-2 text-xs font-semibold text-zinc-950 cursor-pointer"
               >
                 {savingEdit ? 'Guardando...' : 'Guardar Cambios'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Modal: Emitir Factura / Recibo SaaS */}
+      {invoiceModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleEmitSaasInvoice}
+            className="w-full max-w-lg rounded-2xl border border-yellow-500/40 bg-[#18181B] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#27272A] pb-3">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-5 w-5 text-yellow-400" />
+                <h3 className="text-base font-bold text-white">Emitir Factura / Recibo SaaS</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvoiceModalOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Cliente / Barbería</label>
+              <select
+                required
+                value={invForm.tenantId}
+                onChange={(e) => {
+                  const chosen = tenants.find((x) => x.id === e.target.value);
+                  setInvForm((prev) => ({
+                    ...prev,
+                    tenantId: e.target.value,
+                    amount: chosen?.monthly_fee ? String(chosen.monthly_fee) : prev.amount,
+                  }));
+                }}
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+              >
+                <option value="">Selecciona una barbería...</option>
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Tipo de documento</label>
+                <select
+                  value={invForm.docType}
+                  onChange={(e) => setInvForm({ ...invForm, docType: e.target.value as 'RECIBO' | 'FACTURA' })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                >
+                  <option value="RECIBO">Recibo (R001)</option>
+                  <option value="FACTURA">Factura (F001)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Monto pagado (S/)</label>
+                <input
+                  required
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  value={invForm.amount}
+                  onChange={(e) => setInvForm({ ...invForm, amount: e.target.value })}
+                  placeholder="Ej. 150.00"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm font-mono font-bold text-yellow-300 focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Método de pago</label>
+                <select
+                  value={invForm.paymentMethod}
+                  onChange={(e) => setInvForm({ ...invForm, paymentMethod: e.target.value })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                >
+                  <option value="Yape">Yape</option>
+                  <option value="Plin">Plin</option>
+                  <option value="BCP">BCP</option>
+                  <option value="Transferencia">Transferencia</option>
+                  <option value="Efectivo">Efectivo</option>
+                  <option value="Tarjeta">Tarjeta</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-yellow-400 font-medium">Renovar membresía</label>
+                <select
+                  value={invForm.extendMonths}
+                  onChange={(e) => setInvForm({ ...invForm, extendMonths: Number(e.target.value) })}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+                >
+                  <option value={1}>+1 mes (Desbloquea al instante)</option>
+                  <option value={3}>+3 meses (Trimestral)</option>
+                  <option value={6}>+6 meses (Semestral)</option>
+                  <option value={12}>+12 meses (Anual)</option>
+                  <option value={0}>Solo emitir recibo (no cambiar fecha)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Concepto</label>
+              <input
+                required
+                value={invForm.concept}
+                onChange={(e) => setInvForm({ ...invForm, concept: e.target.value })}
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Nota / N° operación (opcional)</label>
+              <input
+                value={invForm.notes}
+                onChange={(e) => setInvForm({ ...invForm, notes: e.target.value })}
+                placeholder="Ej. Op. Yape #483920"
+                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-yellow-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setInvoiceModalOpen(false)}
+                className="rounded-lg border border-[#27272A] bg-[#121215] px-4 py-2 text-xs text-zinc-300 hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingInv}
+                className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+              >
+                {savingInv ? 'Emitiendo...' : 'Emitir Comprobante'}
               </button>
             </div>
           </form>
