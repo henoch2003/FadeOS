@@ -340,6 +340,32 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
     }
   }
 
+  async function handleAdjustMemberStamps(m: LoyaltyMemberRow, mode: 'minus1' | 'reset') {
+    if (mode === 'reset' && !window.confirm(`¿Reiniciar los sellos de ${m.name} a 0?`)) return;
+    const res = await fetch('/api/loyalty/admin', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'adjust_stamps', memberId: m.id, mode }),
+    });
+    if (res.ok) {
+      onToast(mode === 'reset' ? `Sellos de ${m.name} reiniciados a 0` : `Se quitó 1 sello a ${m.name}`, 'info');
+      fetchAdminData();
+    } else {
+      onToast('No se pudo actualizar los sellos', 'info');
+    }
+  }
+
+  async function handleDeleteMember(m: LoyaltyMemberRow) {
+    if (!window.confirm(`¿Eliminar definitivamente a ${m.name} (${m.phone}) de fidelización?`)) return;
+    const res = await fetch(`/api/loyalty/admin?memberId=${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      onToast(`Cliente ${m.name} eliminado de fidelización`, 'info');
+      fetchAdminData();
+    } else {
+      onToast('No se pudo eliminar el cliente', 'info');
+    }
+  }
+
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
     setSavingCfg(true);
@@ -888,7 +914,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                     <th className="py-3 px-3 font-bold">Sellos</th>
                     <th className="py-3 px-3 font-bold">Visitas / Canjes</th>
                     <th className="py-3 px-3 font-bold">Última visita</th>
-                    <th className="py-3 pl-3 text-right font-bold">WhatsApp</th>
+                    <th className="py-3 pl-3 text-right font-bold">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/70">
@@ -923,14 +949,42 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                           {new Date(m.lastVisitAt).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                         </td>
                         <td className="py-3 pl-3 text-right">
-                          <a
-                            href={buildWhatsAppUrl(m)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" /> Enviar WA
-                          </a>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={m.stampsCurrent <= 0}
+                              onClick={() => handleAdjustMemberStamps(m, 'minus1')}
+                              title="Quitar 1 sello"
+                              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] font-extrabold text-zinc-200 hover:border-amber-400 hover:text-amber-300 disabled:opacity-35"
+                            >
+                              -1
+                            </button>
+                            <button
+                              type="button"
+                              disabled={m.stampsCurrent <= 0}
+                              onClick={() => handleAdjustMemberStamps(m, 'reset')}
+                              title="Reiniciar sellos a 0"
+                              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] font-extrabold text-zinc-200 hover:border-amber-400 hover:text-amber-300 disabled:opacity-35"
+                            >
+                              0
+                            </button>
+                            <a
+                              href={buildWhatsAppUrl(m)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" /> WA
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMember(m)}
+                              title="Eliminar cliente"
+                              className="rounded-lg bg-red-500/15 p-1.5 text-red-400 hover:bg-red-500/30"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))

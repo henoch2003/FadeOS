@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
@@ -138,6 +139,46 @@ export async function PATCH(req: Request) {
   if (!hasDatabase()) return NextResponse.json({ error: 'Base de datos no configurada.' }, { status: 503 });
 
   const body = await req.json();
+
+  // Owner action: subtract 1 stamp or reset stamps to 0
+  if (body?.action === 'adjust_stamps' && body?.memberId) {
+    const memberId = String(body.memberId).trim();
+    const mode = body?.mode === 'reset' ? 'reset' : 'minus1';
+    const sql = await ensureDbReady();
+    const rows = await sql`
+      SELECT id, stamps_current
+      FROM loyalty_members
+      WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
+      LIMIT 1
+    `;
+    if (!rows.length) {
+      return NextResponse.json({ error: 'Cliente no encontrado.' }, { status: 404 });
+    }
+    const current = Number(rows[0].stamps_current || 0);
+    const next = mode === 'reset' ? 0 : Math.max(0, current - 1);
+    const delta = next - current;
+    await sql`
+      UPDATE loyalty_members
+      SET stamps_current = ${next}
+      WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
+    `;
+    if (delta !== 0) {
+      await sql`
+        INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name)
+        VALUES (
+          ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
+          ${session.tenantId},
+          ${memberId},
+          'adjust',
+          ${delta},
+          'admin',
+          ${session.userId},
+          ${session.name}
+        )
+      `;
+    }
+    return NextResponse.json({ ok: true, stampsCurrent: next });
+  }
   const rewardTitle = String(body?.rewardTitle || '1 Corte Clásico Gratis').trim().slice(0, 100);
   const stampsRequired = Math.max(3, Math.min(20, Math.trunc(Number(body?.stampsRequired) || 10)));
   const welcomeStamps = Math.max(0, Math.min(stampsRequired - 1, Math.trunc(Number(body?.welcomeStamps) ?? 2)));
@@ -169,5 +210,19 @@ export async function PATCH(req: Request) {
       updated_at = NOW()
   `;
 
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: Request) {
+  const session = getServerSession();
+  if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!hasDatabase()) return NextResponse.json({ error: 'Base de datos no configurada.' }, { status: 503 });
+
+  const url = new URL(req.url);
+  const memberId = url.searchParams.get('memberId')?.trim() || '';
+  if (!memberId) return NextResponse.json({ error: 'memberId requerido.' }, { status: 400 });
+
+  const sql = await ensureDbReady();
+  await sql`DELETE FROM loyalty_members WHERE id = ${memberId} AND tenant_id = ${session.tenantId}`;
   return NextResponse.json({ ok: true });
 }
