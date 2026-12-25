@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { TenantModules } from '@/lib/modules';
 import { DEFAULT_THEME, hexToRgba, type TenantTheme } from '@/lib/theme';
+import InstallAppButton from '@/components/InstallAppButton';
 
 interface PublicData {
   tenant: {
@@ -822,6 +823,10 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     <ChevronRight className="h-4 w-4 opacity-60" />
                   </a>
                 ))}
+              </div>
+
+              <div className="mt-5 flex justify-center">
+                <InstallAppButton appName={tenant.name} accentColor={accent} variant="pill" />
               </div>
 
               {info?.address && (

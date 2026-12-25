@@ -13,6 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(origin),
     title: platform.seoTitle,
+    manifest: '/api/manifest',
+    appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: platform.siteName },
     description: platform.seoDescription,
     icons: iconImg ? { icon: iconImg, apple: iconImg } : undefined,
     openGraph: {

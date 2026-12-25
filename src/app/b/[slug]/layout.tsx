@@ -27,6 +27,8 @@ export async function generateMetadata({
   return {
     metadataBase: new URL(origin),
     title: tenant.seoTitle,
+    manifest: `/api/manifest?slug=${encodeURIComponent(tenant.slug)}`,
+    appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: tenant.name },
     description: tenant.seoDescription,
     icons: iconImg ? { icon: iconImg, apple: iconImg } : undefined,
     openGraph: {

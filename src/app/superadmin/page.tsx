@@ -22,6 +22,7 @@ import {
   LogIn,
   Camera,
 } from 'lucide-react';
+import InstallAppButton from '@/components/InstallAppButton';
 import {
   BASIC_MODULES,
   DEFAULT_MODULES,
@@ -505,6 +506,7 @@ export default function SuperAdminPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <InstallAppButton appName={platform.siteName || 'FadeOS'} />
             <button
               type="button"
               onClick={() => setShowPlatformSeo((v) => !v)}

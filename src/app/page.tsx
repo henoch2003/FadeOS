@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
+import InstallAppButton from '@/components/InstallAppButton';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -1422,7 +1423,10 @@ export default function App() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-zinc-500">
+          <div className="mt-5 flex justify-center">
+            <InstallAppButton appName={platformBrand.siteName} />
+          </div>
+          <p className="mt-4 text-center text-xs text-zinc-500">
             Acceso exclusivo para barberías autorizadas.
           </p>
         </div>
@@ -1528,6 +1532,10 @@ export default function App() {
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        <div className="px-4 pt-3">
+          <InstallAppButton appName={platformBrand.siteName} variant="sidebar" />
         </div>
 
         {/* Multi-barbershop selector */}
