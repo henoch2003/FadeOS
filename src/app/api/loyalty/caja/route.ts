@@ -69,7 +69,7 @@ export async function GET(req: Request) {
   }
 
   const events = await sql`
-    SELECT id, event_type, stamps_delta, source, staff_name, created_at
+    SELECT id, event_type, stamps_delta, source, staff_name, service_name, service_price, created_at
     FROM loyalty_events
     WHERE tenant_id = ${session.tenantId} AND member_id = ${m.id}
     ORDER BY created_at DESC
@@ -99,6 +99,8 @@ export async function GET(req: Request) {
       stampsDelta: Number(e.stamps_delta),
       source: e.source,
       staffName: e.staff_name || 'Caja',
+      serviceName: e.service_name || '',
+      servicePrice: Number(e.service_price || 0),
       createdAt: e.created_at,
     })),
   });
@@ -134,6 +136,8 @@ export async function POST(req: Request) {
 
   if (action === 'stamp') {
     const amount = Number(body?.amount) === 2 ? 2 : 1;
+    const serviceName = String(body?.serviceName || '').trim().slice(0, 80);
+    const servicePrice = Math.max(0, Number(body?.servicePrice) || 0);
     if (cooldownHours > 0) {
       const recent = await sql`
         SELECT created_at
@@ -166,7 +170,7 @@ export async function POST(req: Request) {
       WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
     `;
     await sql`
-      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name)
+      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name, service_name, service_price)
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${session.tenantId},
@@ -175,7 +179,9 @@ export async function POST(req: Request) {
         ${amount},
         ${source},
         ${session.userId},
-        ${session.name}
+        ${session.name},
+        ${serviceName},
+        ${servicePrice}
       )
     `;
     return NextResponse.json({ ok: true, stampsCurrent: nextStamps, added: amount });

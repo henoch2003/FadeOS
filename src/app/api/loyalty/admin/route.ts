@@ -30,7 +30,7 @@ export async function GET() {
       ORDER BY created_at DESC
     `,
     sql`
-      SELECT id, label, nfc_token, require_pin, stamps_amount, active, uses_count, created_at
+      SELECT id, label, nfc_token, require_pin, require_service_link, card_pin, stamps_amount, active, uses_count, created_at
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenantId}
       ORDER BY created_at DESC
@@ -122,6 +122,8 @@ export async function GET() {
       label: n.label,
       nfcToken: n.nfc_token,
       requirePin: Boolean(n.require_pin),
+      requireServiceLink: n.require_service_link !== false,
+      cardPin: String(n.card_pin || ''),
       stampsAmount: Number(n.stamps_amount || 1),
       active: Boolean(n.active),
       usesCount: Number(n.uses_count || 0),

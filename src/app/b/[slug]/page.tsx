@@ -879,6 +879,38 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   </a>
                 )}
 
+                {mods.resenas && (
+                  <a
+                    href={`/b/${tenant.slug}/resenas`}
+                    style={{
+                      animationDelay: '225ms',
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.14)'
+                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.86)'
+                        : hexToRgba(theme.bgColor, 0.65),
+                      color: isLight ? '#0F172A' : '#FFFFFF',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 16px -5px ${hexToRgba(accent, 0.45)}`
+                        : isPro
+                          ? '0 8px 18px -10px rgba(15, 23, 42, 0.2)'
+                          : undefined,
+                    }}
+                    className="bf-rise flex min-h-[60px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985]"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      <Star className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-bold tracking-wide">Déjanos tu Reseña</span>
+                      <span className="block text-[11px] opacity-70">Califica tu experiencia en 10 segundos</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-70" />
+                  </a>
+                )}
+
                 {socials.map((s, idx) => (
                   <a
                     key={s.id}

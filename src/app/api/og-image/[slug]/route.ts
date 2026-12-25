@@ -48,6 +48,33 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     }
   }
 
+  const reqSize = Number(url.searchParams.get('size') || 0);
+  const pwaPx = reqSize === 192 ? 192 : reqSize === 512 ? 512 : 0;
+
+  // When manifest requests an exact square PWA icon (192x192 or 512x512), always return an exact square PNG
+  if (kind === 'logo' && pwaPx > 0 && imageCandidate) {
+    const iconBox = React.createElement(
+      'div',
+      {
+        style: {
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#09090B',
+        },
+      },
+      React.createElement('img', {
+        src: imageCandidate,
+        width: pwaPx,
+        height: pwaPx,
+        style: { width: '100%', height: '100%', objectFit: 'cover' },
+      })
+    );
+    return new ImageResponse(iconBox, { width: pwaPx, height: pwaPx });
+  }
+
   if (imageCandidate) {
     if (imageCandidate.startsWith('data:image/')) {
       const binaryRes = serveDataUrl(imageCandidate);
@@ -58,7 +85,9 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     }
   }
 
-  const size = kind === 'logo' ? { width: 512, height: 512 } : { width: 1200, height: 630 };
+  const size = kind === 'logo'
+    ? { width: pwaPx || 512, height: pwaPx || 512 }
+    : { width: 1200, height: 630 };
 
   const card = React.createElement(
     'div',

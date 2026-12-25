@@ -77,6 +77,8 @@ interface NfcCardRow {
   label: string;
   nfcToken: string;
   requirePin: boolean;
+  requireServiceLink: boolean;
+  cardPin: string;
   stampsAmount: number;
   active: boolean;
   usesCount: number;
@@ -105,6 +107,8 @@ interface CajaMemberResult {
     stampsDelta: number;
     source: string;
     staffName: string;
+    serviceName?: string;
+    servicePrice?: number;
     createdAt: string;
   }>;
 }
@@ -159,7 +163,10 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
   const [savingCfg, setSavingCfg] = useState(false);
   const [newNfcLabel, setNewNfcLabel] = useState('Tarjeta NFC Caja Principal');
   const [newNfcStamps, setNewNfcStamps] = useState<1 | 2>(1);
-  const [newNfcPin, setNewNfcPin] = useState(true);
+  const [newNfcMode, setNewNfcMode] = useState<'service' | 'pin' | 'direct'>('service');
+  const [newNfcCardPin, setNewNfcCardPin] = useState('');
+  const [editingPinId, setEditingPinId] = useState('');
+  const [editingPinVal, setEditingPinVal] = useState('');
   const [creatingNfc, setCreatingNfc] = useState(false);
   const [copiedId, setCopiedId] = useState('');
   const [nfcWriteBusyId, setNfcWriteBusyId] = useState('');
@@ -362,9 +369,11 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          label: newNfcLabel.trim() || 'Tarjeta NFC Caja',
+          label: newNfcLabel.trim() || 'Tarjeta NFC Barbero',
           stampsAmount: newNfcStamps,
-          requirePin: newNfcPin,
+          requireServiceLink: newNfcMode === 'service',
+          requirePin: newNfcMode === 'pin',
+          cardPin: newNfcCardPin.trim(),
         }),
       });
       const data = await res.json();
@@ -372,15 +381,16 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
         onToast(data.error || 'No se pudo crear tarjeta NFC', 'info');
         return;
       }
-      onToast('Tarjeta NFC creada. Ahora cópiala o grábala en tu tarjeta física.');
+      onToast(newNfcMode === 'service' ? 'Tarjeta NFC creada (vinculada al servicio · sin PIN).' : `Tarjeta NFC creada (PIN ${data.cardPin}).`);
       setNewNfcLabel('');
+      setNewNfcCardPin('');
       fetchAdminData();
     } finally {
       setCreatingNfc(false);
     }
   }
 
-  async function handleUpdateNfcCard(id: string, patch: { active?: boolean; requirePin?: boolean; regenerate?: boolean }) {
+  async function handleUpdateNfcCard(id: string, patch: { active?: boolean; requirePin?: boolean; requireServiceLink?: boolean; regenerate?: boolean; cardPin?: string }) {
     const res = await fetch('/api/loyalty/nfc', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -390,7 +400,9 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
       onToast(
         patch.regenerate
           ? 'Token NFC regenerado: el enlace anterior quedó anulado.'
-          : 'Tarjeta NFC actualizada'
+          : patch.cardPin
+            ? `PIN individual actualizado a ${patch.cardPin}`
+            : 'Tarjeta NFC actualizada'
       );
       fetchAdminData();
     }
@@ -762,7 +774,8 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                       {cajaResult.events.slice(0, 4).map((ev) => (
                         <div key={ev.id} className="flex items-center justify-between text-xs text-zinc-300">
                           <span>
-                            {ev.eventType === 'redeem' ? '🎁 Canje' : ev.eventType === 'welcome' ? '✨ Bienvenida' : '✂️ Sello'} ·{' '}
+                            {ev.eventType === 'redeem' ? '🎁 Canje' : ev.eventType === 'welcome' ? '✨ Bienvenida' : '✂️ Sello'}
+                            {ev.serviceName ? ` (${ev.serviceName})` : ''} ·{' '}
                             <span className="text-zinc-500">{ev.staffName} ({ev.source.toUpperCase()})</span>
                           </span>
                           <span className="font-mono text-[11px] text-zinc-400">
@@ -949,31 +962,31 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                 </div>
               </div>
 
-              <form onSubmit={handleCreateNfcCard} className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-12">
+              <form onSubmit={handleCreateNfcCard} className="mt-4 grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-12">
                 <input
                   type="text"
                   value={newNfcLabel}
                   onChange={(e) => setNewNfcLabel(e.target.value)}
-                  placeholder="Ej. Tarjeta Caja 1 o Sello Doble"
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-yellow-500 sm:col-span-5"
+                  placeholder="Ej. Barbero Mateo"
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-yellow-500 sm:col-span-4"
                 />
+                <select
+                  value={newNfcMode}
+                  onChange={(e) => setNewNfcMode(e.target.value as 'service' | 'pin' | 'direct')}
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-emerald-300 sm:col-span-4"
+                >
+                  <option value="service">✂️ Vinculado al servicio (Sin PIN)</option>
+                  <option value="pin">🔒 Con PIN del barbero</option>
+                  <option value="direct">⚡ Toque directo (Solo límite 2h)</option>
+                </select>
                 <select
                   value={newNfcStamps}
                   onChange={(e) => setNewNfcStamps(Number(e.target.value) === 2 ? 2 : 1)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-3"
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-2"
                 >
                   <option value={1}>+1 Sello</option>
-                  <option value={2}>+2 Sello Doble</option>
+                  <option value={2}>+2 Doble</option>
                 </select>
-                <label className="flex items-center gap-2 text-xs font-bold text-zinc-300 sm:col-span-2">
-                  <input
-                    type="checkbox"
-                    checked={newNfcPin}
-                    onChange={(e) => setNewNfcPin(e.target.checked)}
-                    className="h-4 w-4 accent-yellow-500"
-                  />
-                  Pedir PIN
-                </label>
                 <button
                   type="submit"
                   disabled={creatingNfc}
@@ -1008,9 +1021,56 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                                 {card.active ? 'Activa' : 'Pausada'}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11px] text-zinc-400">
-                              {card.requirePin ? '🔒 Con PIN de cajero (máxima seguridad)' : '⚡ Toque directo (solo límite 2h)'} · {card.usesCount} usos
-                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                              <span>
+                                {card.requireServiceLink ? '✂️ Vinculado a corte/factura (Sin PIN)' : card.requirePin ? '🔒 Con PIN propio' : '⚡ Toque directo'} · {card.usesCount} usos
+                              </span>
+                              {card.requirePin && (
+                                editingPinId === card.id ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={6}
+                                      value={editingPinVal}
+                                      onChange={(e) => setEditingPinVal(e.target.value.replace(/\D/g, ''))}
+                                      className="w-20 rounded border border-yellow-500 bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] font-black text-yellow-300 outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (editingPinVal.length >= 4) {
+                                          handleUpdateNfcCard(card.id, { cardPin: editingPinVal });
+                                          setEditingPinId('');
+                                        }
+                                      }}
+                                      className="rounded bg-yellow-500 px-1.5 py-0.5 text-[10px] font-black text-black"
+                                    >
+                                      OK
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingPinId('')}
+                                      className="text-zinc-500 hover:text-zinc-300"
+                                    >
+                                      ✕
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingPinId(card.id);
+                                      setEditingPinVal(card.cardPin || config.staffPin);
+                                    }}
+                                    className="rounded-md border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 font-mono text-[11px] font-black text-yellow-300 hover:bg-yellow-500/20"
+                                    title="Clic para cambiar el PIN individual de esta tarjeta"
+                                  >
+                                    PIN: {card.cardPin || config.staffPin} ✎
+                                  </button>
+                                )
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">

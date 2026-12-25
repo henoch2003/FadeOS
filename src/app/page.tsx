@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
 import LoyaltyModule from '@/components/LoyaltyModule';
+import ReviewsModule from '@/components/ReviewsModule';
 import InstallAppButton from '@/components/InstallAppButton';
 import { SOCIAL_ICON_GALLERY, renderSocialBrandIcon } from '@/lib/socialIcons';
 import {
@@ -85,6 +86,7 @@ type NavSection =
   | 'redes'
   | 'diseno'
   | 'fidelizacion'
+  | 'resenas'
   | 'equipo'
   | 'facturacion'
   | 'clientes'
@@ -1463,6 +1465,7 @@ export default function App() {
     { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
     { id: 'diseno', label: 'Diseño y Colores', icon: Palette, enabled: true },
     { id: 'fidelizacion', label: 'Fidelización & NFC', icon: Award, enabled: tenantModules.fidelizacion },
+    { id: 'resenas', label: 'Reseñas Google', icon: Star, enabled: tenantModules.resenas },
     { id: 'equipo', label: 'Equipo', icon: Users, enabled: tenantModules.equipo },
     { id: 'facturacion', label: 'Facturación', icon: Receipt, enabled: tenantModules.facturacion },
     { id: 'clientes', label: 'Clientes', icon: UserCheck, enabled: tenantModules.clientes },
@@ -1484,6 +1487,7 @@ export default function App() {
     redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
     fidelizacion: { title: 'Fidelización & Sellador NFC', subtitle: 'Tarjeta digital de sellos, caja QR/NFC, panel de métricas y tarjetas físicas NFC' },
+    resenas: { title: 'Reseñas de Google & Feedback', subtitle: 'Redirige calificaciones de 4–5 estrellas a Google Maps y atiende alertas privadas por WhatsApp' },
     equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, asistencia diaria y comisiones', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
     clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
@@ -2378,6 +2382,14 @@ export default function App() {
 
           {section === 'fidelizacion' && (
             <LoyaltyModule
+              shopName={activeTenant.name}
+              slug={activeTenant.slug}
+              onToast={showToast}
+            />
+          )}
+
+          {section === 'resenas' && (
+            <ReviewsModule
               shopName={activeTenant.name}
               slug={activeTenant.slug}
               onToast={showToast}

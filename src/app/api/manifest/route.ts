@@ -25,7 +25,8 @@ export async function GET(req: Request) {
     }
 
     const name = tenant?.name || 'Barbería FadeOS';
-    const iconUrl = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&v=${tenant?.version || '1'}`;
+    const icon192 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=192&v=${tenant?.version || '1'}`;
+    const icon512 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=512&v=${tenant?.version || '1'}`;
 
     const manifest = {
       id: `/b/${encodeURIComponent(slug)}`,
@@ -39,8 +40,9 @@ export async function GET(req: Request) {
       background_color: bgColor,
       theme_color: bgColor,
       icons: [
-        { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     };
 
@@ -55,7 +57,8 @@ export async function GET(req: Request) {
 
   const platform = await getPlatformSettings();
   const siteName = platform.siteName || 'FadeOS';
-  const iconUrl = `/api/og-image/platform?kind=logo&v=${platform.version || '1'}`;
+  const icon192 = `/api/og-image/platform?kind=logo&size=192&v=${platform.version || '1'}`;
+  const icon512 = `/api/og-image/platform?kind=logo&size=512&v=${platform.version || '1'}`;
 
   const manifest = {
     id: '/',
@@ -69,8 +72,9 @@ export async function GET(req: Request) {
     background_color: '#0B0B0D',
     theme_color: '#0B0B0D',
     icons: [
-      { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   };
 

@@ -235,11 +235,47 @@ export async function ensureDbReady() {
       label TEXT NOT NULL,
       nfc_token TEXT UNIQUE NOT NULL,
       require_pin BOOLEAN NOT NULL DEFAULT TRUE,
+      card_pin TEXT NOT NULL DEFAULT '',
       stamps_amount INTEGER NOT NULL DEFAULT 1,
       active BOOLEAN NOT NULL DEFAULT TRUE,
       uses_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS card_pin TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS require_service_link BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS booking_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_price NUMERIC NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS review_configs (
+      tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+      google_review_url TEXT NOT NULL DEFAULT '',
+      min_stars_for_google INT NOT NULL DEFAULT 4,
+      auto_redirect BOOLEAN NOT NULL DEFAULT TRUE,
+      headline TEXT NOT NULL DEFAULT '¿Cómo estuvo tu corte hoy?',
+      subheadline TEXT NOT NULL DEFAULT 'Tu opinión en 10 segundos nos ayuda muchísimo a mejorar.',
+      quick_tags TEXT NOT NULL DEFAULT 'Excelente fade,Muy buena atención,Local súper limpio,Puntuales y pro',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS review_submissions (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      rating INT NOT NULL,
+      client_name TEXT NOT NULL DEFAULT '',
+      client_phone TEXT NOT NULL DEFAULT '',
+      comment TEXT NOT NULL DEFAULT '',
+      tags TEXT NOT NULL DEFAULT '',
+      redirected_google BOOLEAN NOT NULL DEFAULT FALSE,
+      resolved BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
     // Seed initial demo tenant only once (never re-seed after founder deletes demos)
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;

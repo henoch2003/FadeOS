@@ -56,7 +56,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const cfg = await getOrCreateLoyaltyConfig(sql, tenant.id);
 
   let member = null;
-  let history: Array<{ id: string; eventType: string; stampsDelta: number; source: string; createdAt: string }> = [];
+  let history: Array<{ id: string; eventType: string; stampsDelta: number; source: string; serviceName: string; servicePrice: number; createdAt: string }> = [];
 
   if (cardToken) {
     const mRows = await sql`
@@ -81,7 +81,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
         createdAt: m.created_at,
       };
       const evRows = await sql`
-        SELECT id, event_type, stamps_delta, source, created_at
+        SELECT id, event_type, stamps_delta, source, service_name, service_price, created_at
         FROM loyalty_events
         WHERE tenant_id = ${tenant.id} AND member_id = ${m.id}
         ORDER BY created_at DESC
@@ -92,6 +92,8 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
         eventType: e.event_type,
         stampsDelta: Number(e.stamps_delta),
         source: e.source,
+        serviceName: e.service_name || '',
+        servicePrice: Number(e.service_price || 0),
         createdAt: e.created_at,
       }));
     }
@@ -100,7 +102,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   let nfcCard = null;
   if (nfcToken) {
     const nRows = await sql`
-      SELECT id, label, require_pin, stamps_amount, active
+      SELECT id, label, require_pin, require_service_link, stamps_amount, active
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenant.id} AND nfc_token = ${nfcToken}
       LIMIT 1
@@ -110,10 +112,11 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
         valid: true,
         label: nRows[0].label,
         requirePin: Boolean(nRows[0].require_pin),
+        requireServiceLink: nRows[0].require_service_link !== false,
         stampsAmount: Number(nRows[0].stamps_amount || 1),
       };
     } else {
-      nfcCard = { valid: false, label: '', requirePin: true, stampsAmount: 1 };
+      nfcCard = { valid: false, label: '', requirePin: false, requireServiceLink: true, stampsAmount: 1 };
     }
   }
 
@@ -226,7 +229,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
 
     const nRows = await sql`
-      SELECT id, label, require_pin, stamps_amount, active
+      SELECT id, label, require_pin, require_service_link, card_pin, stamps_amount, active
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenant.id} AND nfc_token = ${nfcToken}
       LIMIT 1
@@ -237,7 +240,8 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const card = nRows[0];
 
     if (card.require_pin) {
-      const expectedPin = cfg.staffPin || '1234';
+      const cardSpecificPin = String(card.card_pin || '').trim();
+      const expectedPin = cardSpecificPin.length >= 4 ? cardSpecificPin : (cfg.staffPin || '1234');
       const a = Buffer.from(pin);
       const b = Buffer.from(expectedPin);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
@@ -246,7 +250,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
 
     const mRows = await sql`
-      SELECT id, stamps_current, stamps_lifetime, visits_count
+      SELECT id, name, phone, stamps_current, stamps_lifetime, visits_count
       FROM loyalty_members
       WHERE tenant_id = ${tenant.id} AND qr_token = ${cardToken}
       LIMIT 1
@@ -279,6 +283,73 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       }
     }
 
+    // Verify linked completed booking or paid invoice when require_service_link is enabled
+    let linkedServiceName = '';
+    let linkedServicePrice = 0;
+    let linkedRefId = '';
+    const needsServiceLink = card.require_service_link !== false;
+
+    const memberNameLower = String(m.name || '').trim().toLowerCase();
+    const firstWord = memberNameLower.split(/\s+/)[0] || memberNameLower;
+    const phoneTail = normalizePhone(m.phone).slice(-9);
+
+    // 1) Look for an un-stamped COMPLETED booking in the last 36h matching name or linked client phone
+    const bkRows = await sql`
+      SELECT b.id, b.service_name, b.price, b.barber_name
+      FROM bookings b
+      LEFT JOIN clients c ON c.id = b.client_id AND c.tenant_id = b.tenant_id
+      WHERE b.tenant_id = ${tenant.id}
+        AND b.status = 'Completada'
+        AND COALESCE(b.loyalty_stamped, FALSE) = FALSE
+        AND b.created_at > NOW() - INTERVAL '36 hours'
+        AND (
+          LOWER(TRIM(b.client_name)) = ${memberNameLower}
+          OR (LENGTH(${firstWord}) >= 3 AND LOWER(b.client_name) LIKE ${'%' + firstWord + '%'})
+          OR (LENGTH(${phoneTail}) >= 7 AND REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE ${'%' + phoneTail})
+        )
+      ORDER BY b.created_at DESC
+      LIMIT 1
+    `;
+
+    if (bkRows.length) {
+      linkedRefId = bkRows[0].id;
+      linkedServiceName = String(bkRows[0].service_name || 'Corte completado');
+      linkedServicePrice = Number(bkRows[0].price || 0);
+      await sql`UPDATE bookings SET loyalty_stamped = TRUE WHERE id = ${linkedRefId} AND tenant_id = ${tenant.id}`;
+    } else {
+      // 2) Fallback: look for an un-stamped PAID invoice in the last 36h matching client name
+      const invRows = await sql`
+        SELECT id, concept, amount
+        FROM invoices
+        WHERE tenant_id = ${tenant.id}
+          AND status = 'Pagada'
+          AND COALESCE(loyalty_stamped, FALSE) = FALSE
+          AND created_at > NOW() - INTERVAL '36 hours'
+          AND (
+            LOWER(TRIM(client_name)) = ${memberNameLower}
+            OR (LENGTH(${firstWord}) >= 3 AND LOWER(client_name) LIKE ${'%' + firstWord + '%'})
+          )
+        ORDER BY created_at DESC
+        LIMIT 1
+      `;
+      if (invRows.length) {
+        linkedRefId = invRows[0].id;
+        linkedServiceName = String(invRows[0].concept || 'Servicio pagado');
+        linkedServicePrice = Number(invRows[0].amount || 0);
+        await sql`UPDATE invoices SET loyalty_stamped = TRUE WHERE id = ${linkedRefId} AND tenant_id = ${tenant.id}`;
+      }
+    }
+
+    if (needsServiceLink && !linkedRefId) {
+      return NextResponse.json(
+        {
+          error:
+            'Aún no figura un corte Completado o factura Pagada hoy a tu nombre. Pide a tu barbero o en caja que marquen tu servicio como Completado/Pagado y vuelve a pasar la tarjeta NFC.',
+        },
+        { status: 409 }
+      );
+    }
+
     const delta = Number(card.stamps_amount) === 2 ? 2 : 1;
     const nextStamps = Math.min(cfg.stampsRequired, Number(m.stamps_current) + delta);
 
@@ -292,7 +363,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       WHERE id = ${m.id} AND tenant_id = ${tenant.id}
     `;
     await sql`
-      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_name)
+      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_name, service_name, booking_id, service_price)
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${tenant.id},
@@ -300,7 +371,10 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         ${delta === 2 ? 'stamp_2' : 'stamp_1'},
         ${delta},
         'nfc',
-        ${`NFC · ${card.label}`}
+        ${`NFC · ${card.label}`},
+        ${linkedServiceName},
+        ${linkedRefId},
+        ${linkedServicePrice}
       )
     `;
     await sql`
@@ -312,6 +386,8 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       added: delta,
       stampsCurrent: nextStamps,
       rewardReady: nextStamps >= cfg.stampsRequired,
+      linkedServiceName,
+      linkedServicePrice,
     });
   }
 

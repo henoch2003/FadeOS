@@ -54,6 +54,8 @@ interface LoyaltyHistoryItem {
   eventType: string;
   stampsDelta: number;
   source: string;
+  serviceName?: string;
+  servicePrice?: number;
   createdAt: string;
 }
 
@@ -61,6 +63,7 @@ interface NfcCardInfo {
   valid: boolean;
   label: string;
   requirePin: boolean;
+  requireServiceLink?: boolean;
   stampsAmount: number;
 }
 
@@ -219,10 +222,11 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
         const cleanUrl = `${window.location.pathname}`;
         window.history.replaceState({}, '', cleanUrl);
       }
+      const srvSuffix = data.linkedServiceName ? ` · Servicio: ${data.linkedServiceName}` : '';
       setCelebrationMsg(
         data.rewardReady
-          ? `¡+${data.added} sello aplicado! 🎉 ¡Ya tienes tu premio listo para canjear!`
-          : `¡+${data.added} sello${data.added > 1 ? 's' : ''} agregado${data.added > 1 ? 's' : ''} con tarjeta NFC!`
+          ? `¡+${data.added} sello aplicado${srvSuffix}! 🎉 ¡Ya tienes tu premio listo!`
+          : `¡+${data.added} sello${data.added > 1 ? 's' : ''} aplicado${srvSuffix}!`
       );
       setTimeout(() => setCelebrationMsg(''), 6000);
       await loadData(member.qrToken, '');
@@ -232,6 +236,22 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
       setNfcBusy(false);
     }
   }
+
+  const autoSealedRef = React.useRef(false);
+  useEffect(() => {
+    if (
+      nfcModalOpen &&
+      nfcCard?.valid &&
+      !nfcCard.requirePin &&
+      member &&
+      nfcToken &&
+      !nfcBusy &&
+      !autoSealedRef.current
+    ) {
+      autoSealedRef.current = true;
+      void handleConfirmNfc();
+    }
+  }, [nfcModalOpen, nfcCard, member, nfcToken, nfcBusy]);
 
   function handleLogoutCard() {
     if (typeof window !== 'undefined') {
@@ -646,6 +666,11 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                                   ? '⚡ Sello doble'
                                   : '✂️ Sello sumado'}
                           </p>
+                          {ev.serviceName && (
+                            <p className="text-[11px] font-semibold opacity-80">
+                              Servicio: {ev.serviceName}{ev.servicePrice ? ` (S/ ${ev.servicePrice})` : ''}
+                            </p>
+                          )}
                           <p className="text-[11px] opacity-60">
                             {new Date(ev.createdAt).toLocaleDateString('es-PE', {
                               day: '2-digit',
@@ -722,7 +747,9 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                 </div>
               ) : (
                 <p className="text-xs font-medium text-[#4A6359]">
-                  Confirma para sumar tu sello NFC ahora. Protegido por límite de {config.cooldownHours}h por cliente.
+                  {nfcCard.requireServiceLink
+                    ? 'Sin PIN: validaremos automáticamente tu corte Completado o factura Pagada de hoy y lo vincularemos a tu historial.'
+                    : `Confirma para sumar tu sello NFC ahora. Protegido por límite de ${config.cooldownHours}h por cliente.`}
                 </p>
               )}
 

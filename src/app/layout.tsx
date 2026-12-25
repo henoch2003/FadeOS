@@ -44,6 +44,25 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es" className="dark">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.__fadeosDeferredPrompt = null;
+              window.addEventListener('beforeinstallprompt', function(e) {
+                e.preventDefault();
+                window.__fadeosDeferredPrompt = e;
+                window.dispatchEvent(new CustomEvent('fadeos-pwa-ready'));
+              });
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js').catch(function(){});
+                });
+              }
+            `,
+          }}
+        />
+      </head>
       <body className="min-h-screen bg-[#0B0B0D] text-zinc-100 antialiased">{children}</body>
     </html>
   );
