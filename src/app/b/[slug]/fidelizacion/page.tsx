@@ -70,6 +70,29 @@ interface NfcCardInfo {
 export default function PublicLoyaltyPage({ params }: { params: { slug: string } }) {
   const slug = params.slug;
   const storageKey = `fadeos_loyalty_card_${slug}`;
+  const cookieKey = `fadeos_loy_${slug.replace(/[^a-z0-9]/gi, '_')}`;
+
+  const saveToken = useCallback((token: string) => {
+    if (typeof window === 'undefined') return;
+    try { window.localStorage.setItem(storageKey, token); } catch {}
+    document.cookie = `${cookieKey}=${encodeURIComponent(token)}; path=/; max-age=31536000; SameSite=Lax`;
+  }, [storageKey, cookieKey]);
+
+  const clearToken = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try { window.localStorage.removeItem(storageKey); } catch {}
+    document.cookie = `${cookieKey}=; path=/; max-age=0; SameSite=Lax`;
+  }, [storageKey, cookieKey]);
+
+  const readSavedToken = useCallback(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const ls = window.localStorage.getItem(storageKey);
+      if (ls) return ls;
+    } catch {}
+    const m = document.cookie.match(new RegExp(`(?:^|; )${cookieKey}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : '';
+  }, [storageKey, cookieKey]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,7 +101,8 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
   const [member, setMember] = useState<LoyaltyMember | null>(null);
   const [history, setHistory] = useState<LoyaltyHistoryItem[]>([]);
 
-  // Registration form
+  // Registration / Quick Recovery form
+  const [authMode, setAuthMode] = useState<'new' | 'recover'>('new');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [birthday, setBirthday] = useState('');
@@ -99,12 +123,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
   const loadData = useCallback(
     async (cardOverride?: string, nfcOverride?: string) => {
       try {
-        const savedCard =
-          cardOverride !== undefined
-            ? cardOverride
-            : typeof window !== 'undefined'
-              ? window.localStorage.getItem(storageKey) || ''
-              : '';
+        const savedCard = cardOverride !== undefined ? cardOverride : readSavedToken();
         const paramsQs = new URLSearchParams();
         if (savedCard) paramsQs.set('card', savedCard);
         if (nfcOverride) paramsQs.set('nfc', nfcOverride);
@@ -123,8 +142,8 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
         setMember(data.member || null);
         setHistory(Array.isArray(data.history) ? data.history : []);
 
-        if (savedCard && !data.member && typeof window !== 'undefined') {
-          window.localStorage.removeItem(storageKey);
+        if (savedCard && !data.member) {
+          clearToken();
         }
         if (data.nfcCard) {
           setNfcCard(data.nfcCard);
@@ -140,7 +159,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
         setLoading(false);
       }
     },
-    [slug, storageKey]
+    [slug, readSavedToken, clearToken]
   );
 
   useEffect(() => {
@@ -149,13 +168,13 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
     const urlCard = qs.get('card')?.trim() || '';
     const urlNfc = qs.get('nfc')?.trim() || '';
     if (urlCard) {
-      window.localStorage.setItem(storageKey, urlCard);
+      saveToken(urlCard);
     }
     if (urlNfc) {
       setNfcToken(urlNfc);
     }
     loadData(urlCard || undefined, urlNfc || undefined);
-  }, [loadData, storageKey]);
+  }, [loadData, saveToken]);
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -178,8 +197,8 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
         setFormError(data.error || 'No se pudo crear tu tarjeta.');
         return;
       }
-      if (typeof window !== 'undefined' && data.qrToken) {
-        window.localStorage.setItem(storageKey, data.qrToken);
+      if (data.qrToken) {
+        saveToken(data.qrToken);
       }
       if (!data.recovered && data.welcomeStamps > 0) {
         setCelebrationMsg(`¡Bienvenido! Recibiste ${data.welcomeStamps} sellos de regalo.`);
@@ -188,6 +207,30 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
       await loadData(data.qrToken, nfcToken || undefined);
     } catch {
       setFormError('Error de red al registrar tu tarjeta.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRecover(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError('');
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/loyalty/public/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'recover', phone: phone.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || 'No encontramos tu tarjeta.');
+        return;
+      }
+      if (data.qrToken) saveToken(data.qrToken);
+      await loadData(data.qrToken, nfcToken || undefined);
+    } catch {
+      setFormError('Error de red buscando tu tarjeta.');
     } finally {
       setSubmitting(false);
     }
@@ -254,9 +297,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
   }, [nfcModalOpen, nfcCard, member, nfcToken, nfcBusy]);
 
   function handleLogoutCard() {
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(storageKey);
-    }
+    clearToken();
     setMember(null);
     setHistory([]);
     setName('');
@@ -415,7 +456,71 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
               )}
             </div>
 
-            <form onSubmit={handleRegister} className="space-y-4 p-6">
+            <div className="px-6 pt-5">
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl p-1" style={{ backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE' }}>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('new'); setFormError(''); }}
+                  className="rounded-xl py-2.5 text-xs font-extrabold transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: authMode === 'new' ? brand : 'transparent',
+                    color: authMode === 'new' ? '#FAF6EE' : textMuted,
+                  }}
+                >
+                  Soy nuevo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('recover'); setFormError(''); }}
+                  className="rounded-xl py-2.5 text-xs font-extrabold transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: authMode === 'recover' ? brand : 'transparent',
+                    color: authMode === 'recover' ? '#FAF6EE' : textMuted,
+                  }}
+                >
+                  Ya tengo tarjeta
+                </button>
+              </div>
+            </div>
+
+            {authMode === 'recover' ? (
+              <form onSubmit={handleRecover} className="space-y-4 p-6 pt-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider" style={{ color: textMuted }}>
+                    Ingresa tu número de celular
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="987 654 321"
+                    className="w-full rounded-2xl border px-4 py-3.5 text-base font-bold outline-none"
+                    style={{
+                      backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE',
+                      borderColor: isDarkCorp ? '#3F3F46' : 'rgba(15,61,46,0.2)',
+                      color: textPrimary,
+                    }}
+                  />
+                  <p className="mt-1.5 text-[11px]" style={{ color: textMuted }}>
+                    Abrirá tus sellos acumulados y tu QR al instante sin registrarte de nuevo.
+                  </p>
+                </div>
+                {formError && (
+                  <p className="rounded-xl bg-red-500/10 p-3 text-xs font-bold text-red-600">{formError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-extrabold shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60"
+                  style={{ backgroundColor: brand, color: '#FAF6EE' }}
+                >
+                  <QrCode className="h-5 w-5" style={{ color: accent }} />
+                  {submitting ? 'Buscando...' : 'Abrir Mi Tarjeta'}
+                </button>
+              </form>
+            ) : (
+            <form onSubmit={handleRegister} className="space-y-4 p-6 pt-4">
               <div>
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider" style={{ color: textMuted }}>
                   Tu nombre
@@ -497,9 +602,10 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                 style={{ backgroundColor: brand, color: '#FAF6EE' }}
               >
                 <Sparkles className="h-5 w-5" style={{ color: accent }} />
-                {submitting ? 'Creando tarjeta...' : 'Crear / Abrir Mi Tarjeta'}
+                {submitting ? 'Creando tarjeta...' : 'Crear Mi Tarjeta'}
               </button>
             </form>
+            )}
           </div>
         ) : (
           /* VIEW 2: MY STAMP CARD */
@@ -627,8 +733,19 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
               </div>
               <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] font-semibold" style={{ color: textMuted }}>
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                <span>QR seguro con token aleatorio · sin datos personales</span>
+                <span>Tu sesión queda guardada automáticamente en este celular</span>
               </div>
+              {memberQrUrl && (
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Mi tarjeta de sellos VIP de ${tenant.name}: ${memberQrUrl}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition-opacity hover:opacity-85"
+                  style={{ backgroundColor: `${accent}25`, color: isDarkCorp ? accent : brand }}
+                >
+                  Guardar acceso directo en mi WhatsApp
+                </a>
+              )}
             </div>
 
             {/* History Accordion */}

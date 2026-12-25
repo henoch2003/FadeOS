@@ -165,6 +165,27 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   }
   const cfg = await getOrCreateLoyaltyConfig(sql, tenant.id);
 
+  // Action 0: Quick recover existing card by phone only (no re-registration!)
+  if (body.action === 'recover') {
+    const phone = normalizePhone(body.phone);
+    if (phone.length < 7) {
+      return NextResponse.json({ error: 'Ingresa tu número de celular registrado.' }, { status: 400 });
+    }
+    const existing = await sql`
+      SELECT qr_token, name
+      FROM loyalty_members
+      WHERE tenant_id = ${tenant.id} AND phone LIKE ${'%' + phone.slice(-9)}
+      LIMIT 1
+    `;
+    if (!existing.length) {
+      return NextResponse.json(
+        { error: 'No encontramos una tarjeta con ese celular. Cambia a "Soy nuevo" para crearla.' },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({ ok: true, recovered: true, qrToken: existing[0].qr_token });
+  }
+
   // Action 1: Register or recover card by phone
   if (body.action === 'register') {
     const name = String(body.name || '').trim().slice(0, 80);
