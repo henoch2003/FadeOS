@@ -1465,6 +1465,7 @@ export default function App() {
     catalogo: { title: 'Catálogo de Cortes', subtitle: 'Administra servicios, precios y duración en tiempo real', ctaLabel: '+ Nuevo Corte', onCta: openNewServiceModal },
     tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos de barbería', ctaLabel: '+ Nuevo Producto', onCta: () => setProductModalOpen(true) },
     redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
+    diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
     equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, asistencia diaria y comisiones', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
     clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
