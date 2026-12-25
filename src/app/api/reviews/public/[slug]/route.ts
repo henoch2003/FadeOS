@@ -17,6 +17,7 @@ async function getOrCreateReviewConfig(sql: ReturnType<typeof import('@/lib/db')
     googleReviewUrl: String(c?.google_review_url || ''),
     minStarsForGoogle: Number(c?.min_stars_for_google || 4),
     autoRedirect: Boolean(c?.auto_redirect ?? true),
+    directMode: c?.direct_mode !== false,
     headline: String(c?.headline || '¿Cómo estuvo tu corte hoy?'),
     subheadline: String(c?.subheadline || 'Tu opinión en 10 segundos nos ayuda muchísimo a mejorar.'),
     quickTags: String(c?.quick_tags || 'Excelente fade,Muy buena atención,Local súper limpio,Puntuales y pro'),

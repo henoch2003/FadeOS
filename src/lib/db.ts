@@ -255,12 +255,14 @@ export async function ensureDbReady() {
       google_review_url TEXT NOT NULL DEFAULT '',
       min_stars_for_google INT NOT NULL DEFAULT 4,
       auto_redirect BOOLEAN NOT NULL DEFAULT TRUE,
+      direct_mode BOOLEAN NOT NULL DEFAULT TRUE,
       headline TEXT NOT NULL DEFAULT '¿Cómo estuvo tu corte hoy?',
       subheadline TEXT NOT NULL DEFAULT 'Tu opinión en 10 segundos nos ayuda muchísimo a mejorar.',
       quick_tags TEXT NOT NULL DEFAULT 'Excelente fade,Muy buena atención,Local súper limpio,Puntuales y pro',
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE review_configs ADD COLUMN IF NOT EXISTS direct_mode BOOLEAN NOT NULL DEFAULT TRUE`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS review_submissions (

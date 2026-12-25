@@ -24,6 +24,7 @@ interface ReviewConfig {
   googleReviewUrl: string;
   minStarsForGoogle: number;
   autoRedirect: boolean;
+  directMode?: boolean;
   headline: string;
   subheadline: string;
   quickTags: string;
@@ -58,6 +59,15 @@ export default function PublicReviewsPage({ params }: { params: { slug: string }
         }
         setTenant(d.tenant);
         setConfig(d.config);
+        if (d.config?.directMode !== false && d.config?.googleReviewUrl) {
+          fetch(`/api/reviews/public/${encodeURIComponent(slug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rating: 5, clientName: 'Visita directa', redirectedGoogle: true }),
+          }).catch(() => {});
+          window.location.replace(d.config.googleReviewUrl);
+          return;
+        }
       })
       .catch(() => setError('Error de conexión cargando reseñas.'))
       .finally(() => setLoading(false));

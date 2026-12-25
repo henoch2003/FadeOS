@@ -19,6 +19,7 @@ interface ReviewConfig {
   googleReviewUrl: string;
   minStarsForGoogle: number;
   autoRedirect: boolean;
+  directMode: boolean;
   headline: string;
   subheadline: string;
   quickTags: string;
@@ -52,6 +53,7 @@ export default function ReviewsModule({ shopName, slug, onToast }: ReviewsModule
     googleReviewUrl: '',
     minStarsForGoogle: 4,
     autoRedirect: true,
+    directMode: true,
     headline: '¿Cómo estuvo tu corte hoy?',
     subheadline: 'Tu opinión en 10 segundos nos ayuda muchísimo a mejorar.',
     quickTags: 'Excelente fade,Muy buena atención,Local súper limpio,Puntuales y pro',
@@ -240,6 +242,25 @@ export default function ReviewsModule({ shopName, slug, onToast }: ReviewsModule
             <p className="mt-1.5 text-[11px] text-zinc-400">
               ¿No tienes el link? Toca <strong>Generar enlace de reseña</strong>, busca tu barbería, copia el enlace de Google y pégalo aquí arriba.
             </p>
+          </div>
+
+          <div className="rounded-xl border border-[#EAB308]/35 bg-[#EAB308]/10 p-3.5">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={config.directMode}
+                onChange={(e) => setConfig({ ...config, directMode: e.target.checked })}
+                className="mt-0.5 h-4 w-4 accent-[#EAB308]"
+              />
+              <div>
+                <span className="block text-xs font-extrabold text-[#EAB308]">
+                  🚀 Modo Directo a Google Maps (Recomendado)
+                </span>
+                <span className="block text-[11px] text-zinc-300">
+                  Al escanear el QR, tocar el NFC o pulsar &quot;Déjanos tu Reseña&quot;, salta directo al cuadro de reseñas de Google Maps sin pantalla intermedia (y cuenta el clic aquí).
+                </span>
+              </div>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

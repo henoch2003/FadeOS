@@ -41,6 +41,7 @@ export async function GET() {
       googleReviewUrl: String(c?.google_review_url || ''),
       minStarsForGoogle: Number(c?.min_stars_for_google || 4),
       autoRedirect: Boolean(c?.auto_redirect ?? true),
+      directMode: c?.direct_mode !== false,
       headline: String(c?.headline || '¿Cómo estuvo tu corte hoy?'),
       subheadline: String(c?.subheadline || 'Tu opinión en 10 segundos nos ayuda muchísimo a mejorar.'),
       quickTags: String(c?.quick_tags || 'Excelente fade,Muy buena atención,Local súper limpio,Puntuales y pro'),
@@ -88,21 +89,23 @@ export async function PATCH(req: Request) {
   const googleReviewUrl = String(body?.googleReviewUrl || '').trim().slice(0, 500);
   const minStarsForGoogle = Math.max(3, Math.min(5, Math.trunc(Number(body?.minStarsForGoogle) || 4)));
   const autoRedirect = Boolean(body?.autoRedirect);
+  const directMode = body?.directMode !== false;
   const headline = String(body?.headline || '¿Cómo estuvo tu corte hoy?').trim().slice(0, 120);
   const subheadline = String(body?.subheadline || '').trim().slice(0, 200);
   const quickTags = String(body?.quickTags || '').trim().slice(0, 300);
 
   await sql`
     INSERT INTO review_configs (
-      tenant_id, google_review_url, min_stars_for_google, auto_redirect, headline, subheadline, quick_tags, updated_at
+      tenant_id, google_review_url, min_stars_for_google, auto_redirect, direct_mode, headline, subheadline, quick_tags, updated_at
     )
     VALUES (
-      ${session.tenantId}, ${googleReviewUrl}, ${minStarsForGoogle}, ${autoRedirect}, ${headline}, ${subheadline}, ${quickTags}, NOW()
+      ${session.tenantId}, ${googleReviewUrl}, ${minStarsForGoogle}, ${autoRedirect}, ${directMode}, ${headline}, ${subheadline}, ${quickTags}, NOW()
     )
     ON CONFLICT (tenant_id) DO UPDATE SET
       google_review_url = EXCLUDED.google_review_url,
       min_stars_for_google = EXCLUDED.min_stars_for_google,
       auto_redirect = EXCLUDED.auto_redirect,
+      direct_mode = EXCLUDED.direct_mode,
       headline = EXCLUDED.headline,
       subheadline = EXCLUDED.subheadline,
       quick_tags = EXCLUDED.quick_tags,
