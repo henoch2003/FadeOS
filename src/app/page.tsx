@@ -669,6 +669,8 @@ export default function App() {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('admin@barberflow.pe');
   const [loginPassword, setLoginPassword] = useState('Barber2026!');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [registerName, setRegisterName] = useState('');
   const [registerShop, setRegisterShop] = useState('');
   const [currentUser, setCurrentUser] = useState({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño' });
@@ -972,10 +974,12 @@ export default function App() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError('');
     if (!loginEmail.trim() || !loginPassword.trim()) {
-      showToast('Ingresa tu correo y contraseña.', 'info');
+      setLoginError('Ingresa tu correo y contraseña.');
       return;
     }
+    setLoginBusy(true);
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -988,7 +992,7 @@ export default function App() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data?.error || 'Correo o contraseña incorrectos.', 'info');
+        setLoginError(data?.error || 'Correo o contraseña incorrectos.');
         return;
       }
       setCurrentUser({
@@ -1003,7 +1007,9 @@ export default function App() {
       showToast(`Bienvenido a ${platformBrand.siteName}`);
       window.location.reload();
     } catch {
-      showToast('Error de conexión al iniciar sesión.', 'info');
+      setLoginError('Error de conexión al iniciar sesión.');
+    } finally {
+      setLoginBusy(false);
     }
   };
 
@@ -1412,11 +1418,18 @@ export default function App() {
               />
             </div>
 
+            {loginError && (
+              <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+                {loginError}
+              </div>
+            )}
+
             <button
               type="submit"
-              className="w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors cursor-pointer"
+              disabled={loginBusy}
+              className="w-full rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors cursor-pointer"
             >
-              Iniciar sesión
+              {loginBusy ? 'Ingresando...' : 'Iniciar sesión'}
             </button>
           </form>
 

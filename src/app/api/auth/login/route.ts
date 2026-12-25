@@ -51,6 +51,7 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error('[auth/login]', err);
-    return NextResponse.json({ error: 'Error al iniciar sesión.' }, { status: 500 });
+    const msg = err instanceof Error ? err.message : 'Error al iniciar sesión.';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
