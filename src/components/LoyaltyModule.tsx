@@ -172,13 +172,15 @@ interface CajaMemberResult {
 interface LoyaltyModuleProps {
   shopName: string;
   slug: string;
+  logoUrl?: string;
+  city?: string;
   onToast: (msg: string, type?: 'ok' | 'info') => void;
 }
 
 type SubTab = 'caja' | 'panel' | 'config';
 type FilterKey = 'all' | 'rewardReady' | 'nearReward' | 'inactive30d' | 'birthdayMonth' | 'isNew';
 
-export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModuleProps) {
+export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '', onToast }: LoyaltyModuleProps) {
   const [subTab, setSubTab] = useState<SubTab>('caja');
   const [loading, setLoading] = useState(true);
 
@@ -545,42 +547,87 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
   }
 
   function printLocalQrPoster() {
-    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&color=0F3D2E&bgcolor=FFFFFF&data=${encodeURIComponent(publicLoyaltyUrl)}`;
-    const win = window.open('', '_blank', 'width=620,height=840');
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=10&color=0F3D2E&bgcolor=FFFFFF&data=${encodeURIComponent(publicLoyaltyUrl)}`;
+    const initials = (shopName || 'FO')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+    const logoHtml = logoUrl
+      ? `<img src="${logoUrl}" alt="Logo ${shopName}" class="logo-img" />`
+      : `<div class="logo-fallback">${initials || 'VIP'}</div>`;
+
+    const win = window.open('', '_blank', 'width=680,height=940');
     if (!win) return;
-    win.document.write(`
-      <!doctype html>
-      <html lang="es">
-      <head>
-        <meta charset="utf-8" />
-        <title>QR Fidelización - ${shopName}</title>
-        <style>
-          body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF6EE; color: #0F3D2E; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
-          .poster { width: 460px; background: #FFFFFF; border: 4px solid ${config.brandColor}; border-radius: 32px; overflow: hidden; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.12); }
-          .top { background: ${config.brandColor}; color: #FAF6EE; padding: 32px 24px; }
-          .badge { display: inline-block; background: ${config.accentColor}; color: #0F241B; font-weight: 900; padding: 8px 18px; border-radius: 999px; font-size: 14px; margin-top: 12px; }
-          .body { padding: 32px 24px; }
-          .qr { border: 8px solid #FAF6EE; border-radius: 24px; width: 280px; height: 280px; }
-          .foot { font-size: 14px; color: #4A6359; margin-top: 16px; font-weight: 600; }
-        </style>
-      </head>
-      <body>
-        <div class="poster">
-          <div class="top">
-            <div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:${config.accentColor};font-weight:800;">Tarjeta de Sellos Digital</div>
-            <h1 style="margin:8px 0 0;font-size:28px;font-weight:900;">${shopName}</h1>
-            <div class="badge">${config.stampsRequired} sellos = ${config.rewardTitle}</div>
-          </div>
-          <div class="body">
-            <img class="qr" src="${qrSrc}" alt="QR Local" />
-            <h2 style="margin:18px 0 6px;font-size:20px;font-weight:900;">Escanea y recibe ${config.welcomeStamps} sellos de regalo</h2>
-            <p class="foot">Sin instalar apps · Funciona directo en tu celular</p>
-          </div>
-        </div>
-        <script>setTimeout(() => window.print(), 450);</script>
-      </body>
-      </html>
-    `);
+    win.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Cartel QR Fidelización - ${shopName}</title>
+  <style>
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; padding: 24px 16px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #111114; color: #0F3D2E; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+    .toolbar { width: 100%; max-width: 500px; display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
+    .btn { border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 800; font-size: 13px; cursor: pointer; }
+    .btn-gold { background: ${config.accentColor}; color: #0B0B0D; }
+    .btn-ghost { background: #27272A; color: #F4F4F5; }
+    .poster { width: 500px; background: #FAF6EE; border: 4px solid ${config.accentColor}; border-radius: 34px; overflow: hidden; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.45); position: relative; }
+    .top { background: linear-gradient(155deg, ${config.brandColor} 0%, #091F17 100%); color: #FAF6EE; padding: 34px 28px 30px; border-bottom: 4px solid ${config.accentColor}; position: relative; }
+    .logo-ring { width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 24px; padding: 4px; background: linear-gradient(135deg, ${config.accentColor}, #FFF3C4, ${config.accentColor}); box-shadow: 0 10px 24px rgba(0,0,0,0.35); }
+    .logo-img { width: 100%; height: 100%; border-radius: 20px; object-fit: cover; display: block; background: #0B0B0D; }
+    .logo-fallback { width: 100%; height: 100%; border-radius: 20px; background: #0B0B0D; color: ${config.accentColor}; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; letter-spacing: 1px; }
+    .kicker { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: ${config.accentColor}; font-weight: 800; }
+    h1 { margin: 8px 0 0; font-size: 28px; font-weight: 900; letter-spacing: -0.4px; color: #FFFFFF; }
+    .city { margin: 4px 0 0; font-size: 12px; color: rgba(250,246,238,0.75); font-weight: 600; }
+    .badge { display: inline-block; background: ${config.accentColor}; color: #0B1B14; font-weight: 900; padding: 9px 20px; border-radius: 999px; font-size: 14px; margin-top: 16px; box-shadow: 0 6px 16px rgba(0,0,0,0.2); }
+    .body { padding: 30px 28px 26px; background: #FFFFFF; }
+    .qr-frame { display: inline-block; padding: 14px; border-radius: 26px; background: #FFFFFF; border: 3px solid ${config.accentColor}; box-shadow: 0 12px 30px rgba(15,61,46,0.12); }
+    .qr { width: 250px; height: 250px; display: block; border-radius: 12px; }
+    .cta { margin: 20px 0 6px; font-size: 20px; font-weight: 900; color: ${config.brandColor}; }
+    .sub { margin: 0; font-size: 13px; color: #4A6359; font-weight: 600; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 1.5px dashed rgba(15,61,46,0.16); }
+    .step { background: #FAF6EE; border-radius: 14px; padding: 10px 8px; }
+    .step-n { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 999px; background: ${config.brandColor}; color: ${config.accentColor}; font-size: 12px; font-weight: 900; margin-bottom: 5px; }
+    .step-t { font-size: 11px; font-weight: 800; color: #0F3D2E; line-height: 1.25; }
+    .foot { background: #FAF6EE; padding: 12px 20px; font-size: 11px; font-weight: 700; color: #526B61; border-top: 1px solid rgba(15,61,46,0.1); }
+    @media print {
+      body { background: #FFFFFF; padding: 0; }
+      .toolbar { display: none !important; }
+      .poster { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn btn-ghost" onclick="window.close()">Cerrar</button>
+    <button class="btn btn-gold" onclick="window.print()">Imprimir / Guardar PDF</button>
+  </div>
+  <div class="poster">
+    <div class="top">
+      <div class="logo-ring">${logoHtml}</div>
+      <div class="kicker">Club VIP · Tarjeta de Sellos</div>
+      <h1>${shopName}</h1>
+      ${city ? `<p class="city">${city}</p>` : ''}
+      <div class="badge">🎁 ${config.stampsRequired} sellos = ${config.rewardTitle}</div>
+    </div>
+    <div class="body">
+      <div class="qr-frame">
+        <img class="qr" src="${qrSrc}" alt="QR Local" />
+      </div>
+      <h2 class="cta">${config.welcomeStamps > 0 ? `Escanea y recibe ${config.welcomeStamps} sellos de regalo` : 'Escanea y crea tu tarjeta VIP'}</h2>
+      <p class="sub">Sin instalar apps · Directo en tu celular en 10 segundos</p>
+      <div class="steps">
+        <div class="step"><div class="step-n">1</div><div class="step-t">Escanea el código QR</div></div>
+        <div class="step"><div class="step-n">2</div><div class="step-t">Acerca tu cel al NFC</div></div>
+        <div class="step"><div class="step-n">3</div><div class="step-t">Canjea tu premio</div></div>
+      </div>
+    </div>
+    <div class="foot">Tarjeta digital oficial de ${shopName} · FadeOS</div>
+  </div>
+  <script>setTimeout(() => window.print(), 500);</script>
+</body>
+</html>`);
     win.document.close();
   }
 
@@ -1696,7 +1743,14 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
 
           {/* Right: Printable Local QR Poster */}
           <div className="xl:col-span-5">
-            <div className="rounded-3xl border-2 border-[#0F3D2E] bg-[#FAF6EE] p-6 text-center text-[#0F3D2E] shadow-xl">
+            <div className="rounded-3xl border-2 border-[#D9AA4F] bg-[#FAF6EE] p-6 text-center text-[#0F3D2E] shadow-xl">
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={shopName}
+                  className="mx-auto mb-3 h-16 w-16 rounded-2xl border-2 border-[#D9AA4F] object-cover shadow-md"
+                />
+              ) : null}
               <p className="text-[11px] font-black uppercase tracking-[0.2em]" style={{ color: config.accentColor }}>
                 QR del Local Listo para Imprimir
               </p>

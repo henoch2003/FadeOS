@@ -40,10 +40,12 @@ interface ReviewRow {
 interface ReviewsModuleProps {
   shopName: string;
   slug: string;
+  logoUrl?: string;
+  city?: string;
   onToast: (msg: string, type?: 'ok' | 'info') => void;
 }
 
-export default function ReviewsModule({ shopName, slug, onToast }: ReviewsModuleProps) {
+export default function ReviewsModule({ shopName, slug, logoUrl = '', city = '', onToast }: ReviewsModuleProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -119,37 +121,68 @@ export default function ReviewsModule({ shopName, slug, onToast }: ReviewsModule
   }
 
   function printQrPoster() {
-    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&color=0B0B0D&bgcolor=FFFFFF&data=${encodeURIComponent(publicUrl)}`;
-    const win = window.open('', '_blank', 'width=600,height=820');
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=10&color=0B0B0D&bgcolor=FFFFFF&data=${encodeURIComponent(publicUrl)}`;
+    const initials = (shopName || 'FO')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+    const logoHtml = logoUrl
+      ? `<img src="${logoUrl}" alt="Logo ${shopName}" class="logo-img" />`
+      : `<div class="logo-fallback">${initials || '★'}</div>`;
+
+    const win = window.open('', '_blank', 'width=640,height=900');
     if (!win) return;
-    win.document.write(`
-      <!doctype html>
-      <html lang="es">
-      <head>
-        <meta charset="utf-8" />
-        <title>QR Reseñas Google - ${shopName}</title>
-        <style>
-          body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0B0B0D; color: #FFFFFF; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
-          .card { width: 440px; background: #18181B; border: 4px solid #EAB308; border-radius: 32px; padding: 36px 28px; text-align: center; }
-          .stars { font-size: 32px; letter-spacing: 6px; color: #EAB308; margin-bottom: 12px; }
-          .qr { background: #FFFFFF; padding: 14px; border-radius: 24px; width: 260px; height: 260px; margin: 20px auto; display: block; }
-          h1 { margin: 0; font-size: 26px; font-weight: 900; }
-          p { color: #A1A1AA; font-size: 14px; margin-top: 8px; }
-        </style>
-      </head>
-      <body>
-        <div class="card">
-          <div class="stars">★★★★★</div>
-          <h1>${shopName}</h1>
-          <p>${config.headline}</p>
-          <img class="qr" src="${qrSrc}" alt="QR Reseñas" />
-          <h2 style="font-size:18px;color:#EAB308;margin:10px 0 4px;">Escanea y déjanos tu reseña en Google</h2>
-          <p>Toma solo 10 segundos · ¡Gracias por tu preferencia!</p>
-        </div>
-        <script>setTimeout(() => window.print(), 450);</script>
-      </body>
-      </html>
-    `);
+    win.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>QR Reseñas Google - ${shopName}</title>
+  <style>
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; padding: 24px 16px; font-family: system-ui, -apple-system, sans-serif; background: #0B0B0D; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+    .toolbar { width: 100%; max-width: 460px; display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
+    .btn { border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 800; font-size: 13px; cursor: pointer; }
+    .btn-gold { background: #EAB308; color: #0B0B0D; }
+    .btn-ghost { background: #27272A; color: #F4F4F5; }
+    .card { width: 460px; background: linear-gradient(160deg, #18181B 0%, #0E0E11 100%); border: 4px solid #EAB308; border-radius: 34px; padding: 34px 28px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+    .logo-ring { width: 84px; height: 84px; margin: 0 auto 14px; border-radius: 22px; padding: 3px; background: linear-gradient(135deg, #EAB308, #FEF08A, #CA8A04); }
+    .logo-img { width: 100%; height: 100%; border-radius: 19px; object-fit: cover; display: block; background: #0B0B0D; }
+    .logo-fallback { width: 100%; height: 100%; border-radius: 19px; background: #0B0B0D; color: #EAB308; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; }
+    .stars { font-size: 30px; letter-spacing: 6px; color: #EAB308; margin: 4px 0 8px; }
+    h1 { margin: 0; font-size: 26px; font-weight: 900; }
+    .city { color: #A1A1AA; font-size: 12px; margin-top: 4px; }
+    .qr-wrap { display: inline-block; background: #FFFFFF; padding: 14px; border-radius: 24px; border: 3px solid #EAB308; margin: 20px auto; }
+    .qr { width: 250px; height: 250px; display: block; }
+    p { color: #D4D4D8; font-size: 13px; margin: 8px 0 0; }
+    @media print {
+      body { background: #FFFFFF; padding: 0; }
+      .toolbar { display: none !important; }
+      .card { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn btn-ghost" onclick="window.close()">Cerrar</button>
+    <button class="btn btn-gold" onclick="window.print()">Imprimir / Guardar PDF</button>
+  </div>
+  <div class="card">
+    <div class="logo-ring">${logoHtml}</div>
+    <div class="stars">★★★★★</div>
+    <h1>${shopName}</h1>
+    ${city ? `<div class="city">${city}</div>` : ''}
+    <p>${config.headline}</p>
+    <div class="qr-wrap">
+      <img class="qr" src="${qrSrc}" alt="QR Reseñas" />
+    </div>
+    <h2 style="font-size:18px;color:#EAB308;margin:4px 0 6px;font-weight:900;">Escanea y déjanos tu reseña en Google</h2>
+    <p style="font-size:12px;color:#A1A1AA;">Toma solo 10 segundos · ¡Gracias por tu preferencia!</p>
+  </div>
+  <script>setTimeout(() => window.print(), 500);</script>
+</body>
+</html>`);
     win.document.close();
   }
 

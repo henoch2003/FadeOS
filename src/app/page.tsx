@@ -482,75 +482,160 @@ const AI_STATS_SERIES = [
 // UTILITY: PURE CLIENT-SIDE REAL PDF INVOICE GENERATOR (NO EXTERNAL LIB NEEDED)
 // ============================================================================
 
-function sanitizePdfText(str: string): string {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)')
-    .replace(/[^\x20-\x7E]/g, ' ');
+function escapePrintHtml(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function downloadInvoicePdf(invoice: Invoice, businessName: string, address: string) {
-  const lines = [
-    { text: businessName.toUpperCase(), size: 18, y: 760, bold: true },
-    { text: 'BARBERFLOW SAAS - COMPROBANTE DE FACTURACION', size: 10, y: 740, bold: false },
-    { text: address, size: 9, y: 724, bold: false },
-    { text: '-----------------------------------------------------------------------', size: 10, y: 704, bold: false },
-    { text: `FACTURA Nro: ${invoice.number}`, size: 13, y: 682, bold: true },
-    { text: `Fecha de emision: ${invoice.date}`, size: 10, y: 662, bold: false },
-    { text: `Estado: ${invoice.status.toUpperCase()}`, size: 10, y: 646, bold: false },
-    { text: `Metodo de pago: ${invoice.paymentMethod}`, size: 10, y: 630, bold: false },
-    { text: `Cliente: ${invoice.clientName}`, size: 11, y: 604, bold: true },
-    { text: '-----------------------------------------------------------------------', size: 10, y: 584, bold: false },
-    { text: 'DESCRIPCION DEL SERVICIO / PRODUCTO                             IMPORTE', size: 10, y: 564, bold: true },
-    { text: `${invoice.concept.slice(0, 48).padEnd(50, ' ')}        S/ ${invoice.amount.toFixed(2)}`, size: 10, y: 540, bold: false },
-    { text: '-----------------------------------------------------------------------', size: 10, y: 516, bold: false },
-    { text: `SUBTOTAL:                                                 S/ ${(invoice.amount / 1.18).toFixed(2)}`, size: 10, y: 494, bold: false },
-    { text: `IGV (18%):                                                S/ ${(invoice.amount - invoice.amount / 1.18).toFixed(2)}`, size: 10, y: 478, bold: false },
-    { text: `TOTAL A PAGAR:                                            S/ ${invoice.amount.toFixed(2)}`, size: 13, y: 454, bold: true },
-    { text: 'Gracias por confiar en nosotros. Generado con BarberFlow OS.', size: 9, y: 400, bold: false },
-  ];
+function downloadInvoicePdf(
+  invoice: Invoice,
+  businessName: string,
+  address: string,
+  logoUrl?: string,
+  slug?: string
+) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const profileUrl = slug ? `${origin}/b/${slug}/fidelizacion` : origin;
+  const qrSrc = profileUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&color=000000&bgcolor=FFFFFF&data=${encodeURIComponent(profileUrl)}`
+    : '';
+  const initials = (businessName || 'FO')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('');
 
-  const streamOps = lines
-    .map(
-      (l) =>
-        `BT /${l.bold ? 'F2' : 'F1'} ${l.size} Tf 50 ${l.y} Td (${sanitizePdfText(l.text)}) Tj ET`
-    )
-    .join('\n');
+  const subtotal = invoice.amount / 1.18;
+  const igv = invoice.amount - subtotal;
 
-  const objects: string[] = [
-    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
-    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
-    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj',
-    `4 0 obj << /Length ${streamOps.length} >> stream\n${streamOps}\nendstream endobj`,
-    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj',
-    '6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> endobj',
-  ];
+  const rawParts = String(invoice.concept || 'Servicios de Barbería')
+    .split(/\s*\+\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(pdf.length);
-    pdf += obj + '\n';
-  }
-  const xrefStart = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-  }
-  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  const itemRowsHtml = rawParts
+    .map((part) => {
+      const isStore = /^tienda:/i.test(part);
+      const isSrv = /^servicio:/i.test(part);
+      const cleanLabel = part.replace(/^(servicio|tienda):\s*/i, '');
+      const prefix = isStore ? '[TIENDA]' : isSrv ? '[SERVICIO]' : '[ITEM]';
+      return `
+        <tr>
+          <td class="item-col"><strong>${prefix}</strong> ${escapePrintHtml(cleanLabel)}</td>
+          <td class="amt-col">${rawParts.length === 1 ? `S/ ${invoice.amount.toFixed(2)}` : 'Incl.'}</td>
+        </tr>
+      `;
+    })
+    .join('');
 
-  const blob = new Blob([pdf], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${invoice.number}-${invoice.clientName.replace(/\s+/g, '_')}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const logoBlock = logoUrl
+    ? `<img src="${escapePrintHtml(logoUrl)}" alt="Logo" class="logo-bw" />`
+    : `<div class="logo-mono">${escapePrintHtml(initials || 'FO')}</div>`;
+
+  const win = window.open('', '_blank', 'width=420,height=760');
+  if (!win) return;
+  win.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Ticket ${escapePrintHtml(invoice.number)} - ${escapePrintHtml(businessName)}</title>
+  <style>
+    @page { margin: 0; size: 80mm auto; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px 10px; background: #F4F4F5; color: #000000; font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; }
+    .toolbar { width: 100%; max-width: 310px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 10px; font-family: system-ui, sans-serif; }
+    .btn { border: 1px solid #27272A; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 11px; cursor: pointer; background: #FFFFFF; color: #000000; }
+    .btn-primary { background: #000000; color: #FFFFFF; }
+    .ticket { width: 76mm; background: #FFFFFF; color: #000000; padding: 10px 8px 14px; border: 1px dashed #A1A1AA; }
+    .ticket.w58 { width: 54mm; font-size: 10px; }
+    .center { text-align: center; }
+    .logo-bw { width: 54px; height: 54px; object-fit: cover; border-radius: 10px; border: 1.5px solid #000000; filter: grayscale(100%) contrast(1.45); display: block; margin: 0 auto 6px; }
+    .logo-mono { width: 48px; height: 48px; border-radius: 10px; border: 2px solid #000000; display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; font-size: 18px; font-weight: 900; }
+    .shop { font-size: 15px; font-weight: 900; margin: 0; text-transform: uppercase; letter-spacing: 0.4px; }
+    .addr { font-size: 10px; margin: 2px 0 0; }
+    .sep { border-top: 1px dashed #000000; margin: 8px 0; }
+    .sep-solid { border-top: 1.5px solid #000000; margin: 8px 0; }
+    .kv { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.45; }
+    .kv strong { font-weight: 900; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th { text-align: left; font-size: 10px; border-bottom: 1px solid #000000; padding: 4px 0; text-transform: uppercase; }
+    th.amt-col, td.amt-col { text-align: right; white-space: nowrap; padding-left: 6px; }
+    td { padding: 5px 0; vertical-align: top; line-height: 1.35; }
+    .total-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; margin-top: 4px; }
+    .qr { width: 92px; height: 92px; display: block; margin: 8px auto 4px; }
+    .foot { font-size: 10px; text-align: center; line-height: 1.4; margin-top: 4px; }
+    @media print {
+      body { background: #FFFFFF; padding: 0; }
+      .toolbar { display: none !important; }
+      .ticket { border: 0; padding: 4mm 3mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div style="display:flex;gap:4px;">
+      <button class="btn" onclick="document.getElementById('tk').classList.remove('w58')">80mm</button>
+      <button class="btn" onclick="document.getElementById('tk').classList.add('w58')">58mm</button>
+    </div>
+    <div style="display:flex;gap:4px;">
+      <button class="btn btn-primary" onclick="window.print()">Imprimir</button>
+      <button class="btn" onclick="window.close()">Cerrar</button>
+    </div>
+  </div>
+
+  <div id="tk" class="ticket">
+    <div class="center">
+      ${logoBlock}
+      <p class="shop">${escapePrintHtml(businessName)}</p>
+      <p class="addr">${escapePrintHtml(address || 'Perú')}</p>
+    </div>
+
+    <div class="sep"></div>
+    <div class="center" style="font-size:12px;font-weight:900;">COMPROBANTE DE PAGO</div>
+    <div class="center" style="font-size:12px;font-weight:900;">${escapePrintHtml(invoice.number)}</div>
+    <div class="sep"></div>
+
+    <div class="kv"><span>Fecha:</span><strong>${escapePrintHtml(invoice.date)}</strong></div>
+    <div class="kv"><span>Cliente:</span><strong>${escapePrintHtml(invoice.clientName)}</strong></div>
+    <div class="kv"><span>Pago:</span><strong>${escapePrintHtml(invoice.paymentMethod)}</strong></div>
+    <div class="kv"><span>Estado:</span><strong>${escapePrintHtml(invoice.status.toUpperCase())}</strong></div>
+
+    <div class="sep"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Detalle</th>
+          <th class="amt-col">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itemRowsHtml}
+      </tbody>
+    </table>
+
+    <div class="sep"></div>
+    <div class="kv"><span>Subtotal:</span><span>S/ ${subtotal.toFixed(2)}</span></div>
+    <div class="kv"><span>IGV (18%):</span><span>S/ ${igv.toFixed(2)}</span></div>
+    <div class="sep-solid"></div>
+    <div class="total-row"><span>TOTAL</span><span>S/ ${invoice.amount.toFixed(2)}</span></div>
+    <div class="sep"></div>
+
+    ${qrSrc ? `<img class="qr" src="${qrSrc}" alt="QR" />` : ''}
+    <div class="foot">
+      <strong>¡Gracias por tu preferencia!</strong><br/>
+      Escanea el QR para ver tus sellos VIP<br/>
+      FadeOS · Sistema de Barbería
+    </div>
+  </div>
+  <script>setTimeout(() => window.print(), 450);</script>
+</body>
+</html>`);
+  win.document.close();
 }
 
 // ============================================================================
@@ -2422,6 +2507,8 @@ export default function App() {
             <LoyaltyModule
               shopName={activeTenant.name}
               slug={activeTenant.slug}
+              logoUrl={activeTenant.logoUrl}
+              city={activeTenant.city}
               onToast={showToast}
             />
           )}
@@ -2430,6 +2517,8 @@ export default function App() {
             <ReviewsModule
               shopName={activeTenant.name}
               slug={activeTenant.slug}
+              logoUrl={activeTenant.logoUrl}
+              city={activeTenant.city}
               onToast={showToast}
             />
           )}
@@ -2884,7 +2973,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                downloadInvoicePdf(inv, activeTenant.name, agentConfig.address);
+                                downloadInvoicePdf(inv, activeTenant.name, agentConfig.address || activeTenant.city, activeTenant.logoUrl, activeTenant.slug);
                                 showToast(`Descargando ${inv.number}.pdf`);
                               }}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/20 cursor-pointer"
