@@ -5,6 +5,29 @@ import { normalizeModules } from '@/lib/modules';
 
 export const dynamic = 'force-dynamic';
 
+
+function isWithinBusinessHoursLima(openHour: string, closeHour: string): { allowed: boolean; currentLima: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+  const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '00');
+  const nowMin = hh * 60 + mm;
+  const [oh, om] = String(openHour || '09:00').split(':').map((n) => Number(n) || 0);
+  const [ch, cm] = String(closeHour || '21:00').split(':').map((n) => Number(n) || 0);
+  const openMin = oh * 60 + om;
+  const closeMin = ch * 60 + cm;
+  const currentLima = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (closeMin >= openMin) {
+    return { allowed: nowMin >= openMin && nowMin <= closeMin, currentLima };
+  }
+  // Overnight shift fallback
+  return { allowed: nowMin >= openMin || nowMin <= closeMin, currentLima };
+}
+
 function normalizePhone(raw: string): string {
   return String(raw || '').replace(/\D/g, '').slice(-15);
 }
@@ -22,7 +45,10 @@ async function getOrCreateLoyaltyConfig(sql: ReturnType<typeof import('@/lib/db'
     rewardTitle: String(c?.reward_title || '1 Corte Clásico Gratis'),
     stampsRequired: Number(c?.stamps_required || 10),
     welcomeStamps: Number(c?.welcome_stamps ?? 2),
-    cooldownHours: Number(c?.cooldown_hours ?? 2),
+    cooldownHours: Number(c?.cooldown_hours ?? 24),
+    enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
+    openHour: String(c?.open_hour || '09:00'),
+    closeHour: String(c?.close_hour || '21:00'),
     cardStyle: String(c?.card_style || 'crema-verde'),
     brandColor: String(c?.brand_color || '#0F3D2E'),
     accentColor: String(c?.accent_color || '#D9AA4F'),
@@ -56,7 +82,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const cfg = await getOrCreateLoyaltyConfig(sql, tenant.id);
 
   let member = null;
-  let history: Array<{ id: string; eventType: string; stampsDelta: number; source: string; serviceName: string; servicePrice: number; createdAt: string }> = [];
+  let history: Array<{ id: string; eventType: string; stampsDelta: number; source: string; staffName: string; barberName: string; nfcCardLabel: string; serviceName: string; servicePrice: number; createdAt: string }> = [];
 
   if (cardToken) {
     const mRows = await sql`
@@ -81,17 +107,20 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
         createdAt: m.created_at,
       };
       const evRows = await sql`
-        SELECT id, event_type, stamps_delta, source, service_name, service_price, created_at
+        SELECT id, event_type, stamps_delta, source, staff_name, barber_name, nfc_card_label, service_name, service_price, created_at
         FROM loyalty_events
         WHERE tenant_id = ${tenant.id} AND member_id = ${m.id}
         ORDER BY created_at DESC
-        LIMIT 20
+        LIMIT 25
       `;
       history = evRows.map((e) => ({
         id: e.id,
         eventType: e.event_type,
         stampsDelta: Number(e.stamps_delta),
         source: e.source,
+        staffName: e.staff_name || '',
+        barberName: e.barber_name || e.staff_name || '',
+        nfcCardLabel: e.nfc_card_label || '',
         serviceName: e.service_name || '',
         servicePrice: Number(e.service_price || 0),
         createdAt: e.created_at,
@@ -102,7 +131,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   let nfcCard = null;
   if (nfcToken) {
     const nRows = await sql`
-      SELECT id, label, require_pin, require_service_link, stamps_amount, active
+      SELECT id, label, barber_name, require_pin, require_service_link, stamps_amount, active
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenant.id} AND nfc_token = ${nfcToken}
       LIMIT 1
@@ -111,12 +140,13 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
       nfcCard = {
         valid: true,
         label: nRows[0].label,
+        barberName: nRows[0].barber_name || '',
         requirePin: Boolean(nRows[0].require_pin),
-        requireServiceLink: nRows[0].require_service_link !== false,
+        requireServiceLink: Boolean(nRows[0].require_service_link),
         stampsAmount: Number(nRows[0].stamps_amount || 1),
       };
     } else {
-      nfcCard = { valid: false, label: '', requirePin: false, requireServiceLink: true, stampsAmount: 1 };
+      nfcCard = { valid: false, label: '', barberName: '', requirePin: false, requireServiceLink: false, stampsAmount: 1 };
     }
   }
 
@@ -250,7 +280,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
 
     const nRows = await sql`
-      SELECT id, label, require_pin, require_service_link, card_pin, stamps_amount, active
+      SELECT id, label, barber_id, barber_name, require_pin, require_service_link, card_pin, stamps_amount, active
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenant.id} AND nfc_token = ${nfcToken}
       LIMIT 1
@@ -281,7 +311,20 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
     const m = mRows[0];
 
-    // Enforce server-side cooldown (default 2 hours)
+    // Enforce business hours lock (America/Lima)
+    if (cfg.enforceBusinessHours) {
+      const check = isWithinBusinessHoursLima(cfg.openHour, cfg.closeHour);
+      if (!check.allowed) {
+        return NextResponse.json(
+          {
+            error: `Fuera de horario laboral (${cfg.openHour} – ${cfg.closeHour}, hora actual ${check.currentLima}). No se pueden registrar sellos fuera del horario de atención.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Enforce server-side cooldown (default 24 hours)
     const cooldownHours = Math.max(0, cfg.cooldownHours);
     if (cooldownHours > 0) {
       const recent = await sql`
@@ -308,7 +351,9 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     let linkedServiceName = '';
     let linkedServicePrice = 0;
     let linkedRefId = '';
-    const needsServiceLink = card.require_service_link !== false;
+    let linkedBarberId = '';
+    let linkedBarberName = '';
+    const needsServiceLink = Boolean(card.require_service_link);
 
     const memberNameLower = String(m.name || '').trim().toLowerCase();
     const firstWord = memberNameLower.split(/\s+/)[0] || memberNameLower;
@@ -316,7 +361,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
 
     // 1) Look for an un-stamped COMPLETED booking in the last 36h matching name or linked client phone
     const bkRows = await sql`
-      SELECT b.id, b.service_name, b.price, b.barber_name
+      SELECT b.id, b.service_name, b.price, b.barber_id, b.barber_name
       FROM bookings b
       LEFT JOIN clients c ON c.id = b.client_id AND c.tenant_id = b.tenant_id
       WHERE b.tenant_id = ${tenant.id}
@@ -336,6 +381,8 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       linkedRefId = bkRows[0].id;
       linkedServiceName = String(bkRows[0].service_name || 'Corte completado');
       linkedServicePrice = Number(bkRows[0].price || 0);
+      linkedBarberId = String(bkRows[0].barber_id || '');
+      linkedBarberName = String(bkRows[0].barber_name || '');
       await sql`UPDATE bookings SET loyalty_stamped = TRUE WHERE id = ${linkedRefId} AND tenant_id = ${tenant.id}`;
     } else {
       // 2) Fallback: look for an un-stamped PAID invoice in the last 36h matching client name
@@ -383,8 +430,15 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         last_visit_at = NOW()
       WHERE id = ${m.id} AND tenant_id = ${tenant.id}
     `;
+    const attendedBarberId = String(card.barber_id || linkedBarberId || '');
+    const attendedBarberName = String(card.barber_name || linkedBarberName || card.label || 'NFC');
+
     await sql`
-      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_name, service_name, booking_id, service_price)
+      INSERT INTO loyalty_events (
+        id, tenant_id, member_id, event_type, stamps_delta, source,
+        staff_name, barber_id, barber_name, nfc_card_id, nfc_card_label,
+        service_name, booking_id, service_price
+      )
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${tenant.id},
@@ -392,7 +446,11 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         ${delta === 2 ? 'stamp_2' : 'stamp_1'},
         ${delta},
         'nfc',
-        ${`NFC · ${card.label}`},
+        ${attendedBarberName},
+        ${attendedBarberId},
+        ${attendedBarberName},
+        ${card.id},
+        ${card.label},
         ${linkedServiceName},
         ${linkedRefId},
         ${linkedServicePrice}
@@ -407,6 +465,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       added: delta,
       stampsCurrent: nextStamps,
       rewardReady: nextStamps >= cfg.stampsRequired,
+      barberName: attendedBarberName,
       linkedServiceName,
       linkedServicePrice,
     });

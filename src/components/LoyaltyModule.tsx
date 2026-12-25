@@ -28,6 +28,9 @@ import {
   Clock,
   ExternalLink,
   Smartphone,
+  AlertTriangle,
+  UserCheck,
+  ClipboardList,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,6 +48,9 @@ interface LoyaltyConfig {
   stampsRequired: number;
   welcomeStamps: number;
   cooldownHours: number;
+  enforceBusinessHours: boolean;
+  openHour: string;
+  closeHour: string;
   cardStyle: string;
   brandColor: string;
   accentColor: string;
@@ -76,6 +82,8 @@ interface NfcCardRow {
   id: string;
   label: string;
   nfcToken: string;
+  barberId: string;
+  barberName: string;
   requirePin: boolean;
   requireServiceLink: boolean;
   cardPin: string;
@@ -83,6 +91,48 @@ interface NfcCardRow {
   active: boolean;
   usesCount: number;
   createdAt: string;
+}
+
+interface BarberOption {
+  id: string;
+  name: string;
+  specialty?: string;
+}
+
+interface AuditEventRow {
+  id: string;
+  memberId: string;
+  memberName: string;
+  memberPhone: string;
+  eventType: string;
+  stampsDelta: number;
+  source: string;
+  staffName: string;
+  barberId: string;
+  barberName: string;
+  nfcCardLabel: string;
+  serviceName: string;
+  servicePrice: number;
+  createdAt: string;
+}
+
+interface BarberAuditRow {
+  barberName: string;
+  stampsToday: number;
+  stampsWeek: number;
+  stampsMonth: number;
+  nfcCount: number;
+  cajaCount: number;
+  lastStampAt: string;
+  hasBurstAlert: boolean;
+}
+
+interface SuspiciousAlert {
+  id: string;
+  severity: 'high' | 'medium';
+  message: string;
+  barberName: string;
+  timestamp: string;
 }
 
 interface CajaMemberResult {
@@ -107,6 +157,8 @@ interface CajaMemberResult {
     stampsDelta: number;
     source: string;
     staffName: string;
+    barberName?: string;
+    nfcCardLabel?: string;
     serviceName?: string;
     servicePrice?: number;
     createdAt: string;
@@ -131,7 +183,10 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
     rewardTitle: '1 Corte Clásico Gratis',
     stampsRequired: 10,
     welcomeStamps: 2,
-    cooldownHours: 2,
+    cooldownHours: 24,
+    enforceBusinessHours: true,
+    openHour: '09:00',
+    closeHour: '21:00',
     cardStyle: 'crema-verde',
     brandColor: '#0F3D2E',
     accentColor: '#D9AA4F',
@@ -141,6 +196,10 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
   const [weeklyChart, setWeeklyChart] = useState<Array<{ week: string; visitas: number; nuevos: number }>>([]);
   const [members, setMembers] = useState<LoyaltyMemberRow[]>([]);
   const [nfcCards, setNfcCards] = useState<NfcCardRow[]>([]);
+  const [barbers, setBarbers] = useState<BarberOption[]>([]);
+  const [auditEvents, setAuditEvents] = useState<AuditEventRow[]>([]);
+  const [barberAudit, setBarberAudit] = useState<BarberAuditRow[]>([]);
+  const [suspiciousAlerts, setSuspiciousAlerts] = useState<SuspiciousAlert[]>([]);
 
   // Caja state
   const [cajaQuery, setCajaQuery] = useState('');
@@ -148,6 +207,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
   const [cajaResult, setCajaResult] = useState<CajaMemberResult | null>(null);
   const [cajaError, setCajaError] = useState('');
   const [cajaSource, setCajaSource] = useState<'qr' | 'nfc' | 'phone'>('phone');
+  const [cajaBarberId, setCajaBarberId] = useState('');
 
   // Camera QR scanner state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -158,12 +218,16 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
   // Panel filter state
   const [filter, setFilter] = useState<FilterKey>('all');
   const [panelSearch, setPanelSearch] = useState('');
+  const [auditBarberFilter, setAuditBarberFilter] = useState('all');
+  const [auditSearch, setAuditSearch] = useState('');
+  const auditSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Config & NFC form state
   const [savingCfg, setSavingCfg] = useState(false);
   const [newNfcLabel, setNewNfcLabel] = useState('Tarjeta NFC Caja Principal');
+  const [newNfcBarberId, setNewNfcBarberId] = useState('');
   const [newNfcStamps, setNewNfcStamps] = useState<1 | 2>(1);
-  const [newNfcMode, setNewNfcMode] = useState<'service' | 'pin' | 'direct'>('service');
+  const [newNfcMode, setNewNfcMode] = useState<'direct' | 'service' | 'pin'>('direct');
   const [newNfcCardPin, setNewNfcCardPin] = useState('');
   const [editingPinId, setEditingPinId] = useState('');
   const [editingPinVal, setEditingPinVal] = useState('');
@@ -187,6 +251,10 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
       if (Array.isArray(data.weeklyChart)) setWeeklyChart(data.weeklyChart);
       if (Array.isArray(data.members)) setMembers(data.members);
       if (Array.isArray(data.nfcCards)) setNfcCards(data.nfcCards);
+      if (Array.isArray(data.barbers)) setBarbers(data.barbers);
+      if (Array.isArray(data.auditEvents)) setAuditEvents(data.auditEvents);
+      if (Array.isArray(data.barberAudit)) setBarberAudit(data.barberAudit);
+      if (Array.isArray(data.suspiciousAlerts)) setSuspiciousAlerts(data.suspiciousAlerts);
     } catch {
       onToast('Error de red cargando fidelización', 'info');
     } finally {
@@ -319,6 +387,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
           action,
           amount,
           source: cajaSource,
+          barberId: cajaBarberId,
         }),
       });
       const data = await res.json();
@@ -396,6 +465,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           label: newNfcLabel.trim() || 'Tarjeta NFC Barbero',
+          barberId: newNfcBarberId,
           stampsAmount: newNfcStamps,
           requireServiceLink: newNfcMode === 'service',
           requirePin: newNfcMode === 'pin',
@@ -407,8 +477,9 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
         onToast(data.error || 'No se pudo crear tarjeta NFC', 'info');
         return;
       }
-      onToast(newNfcMode === 'service' ? 'Tarjeta NFC creada (vinculada al servicio · sin PIN).' : `Tarjeta NFC creada (PIN ${data.cardPin}).`);
+      onToast(newNfcMode === 'direct' ? 'Tarjeta NFC creada (toque directo automático · sin PIN).' : newNfcMode === 'service' ? 'Tarjeta NFC creada (exige reserva/factura).' : `Tarjeta NFC creada (PIN ${data.cardPin}).`);
       setNewNfcLabel('');
+      setNewNfcBarberId('');
       setNewNfcCardPin('');
       fetchAdminData();
     } finally {
@@ -416,7 +487,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
     }
   }
 
-  async function handleUpdateNfcCard(id: string, patch: { active?: boolean; requirePin?: boolean; requireServiceLink?: boolean; regenerate?: boolean; cardPin?: string }) {
+  async function handleUpdateNfcCard(id: string, patch: { active?: boolean; requirePin?: boolean; requireServiceLink?: boolean; regenerate?: boolean; cardPin?: string; barberId?: string }) {
     const res = await fetch('/api/loyalty/nfc', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -528,6 +599,20 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
     }
     return `https://wa.me/${phoneWithPe}?text=${encodeURIComponent(msg)}`;
   }
+
+  const filteredAuditEvents = auditEvents.filter((ev) => {
+    if (auditBarberFilter !== 'all' && ev.barberName !== auditBarberFilter) return false;
+    if (auditSearch.trim()) {
+      const q = auditSearch.toLowerCase();
+      return (
+        ev.memberName.toLowerCase().includes(q) ||
+        ev.memberPhone.includes(q) ||
+        ev.barberName.toLowerCase().includes(q) ||
+        ev.nfcCardLabel.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const filteredMembers = members.filter((m) => {
     if (filter !== 'all' && !m.flags[filter]) return false;
@@ -678,18 +763,18 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
               )}
             </div>
 
-            {/* Quick PIN reminder for Physical NFC Cards */}
+            {/* NFC Audit Info */}
             <div className="rounded-2xl border border-emerald-500/25 bg-emerald-950/20 p-4 text-xs text-emerald-200">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-extrabold text-emerald-300">
-                  <Wifi className="h-4 w-4" /> Modo Tarjeta Física NFC Activo
+                  <Wifi className="h-4 w-4" /> Auditoría NFC Activa
                 </span>
-                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 font-mono text-sm font-black text-emerald-300">
-                  PIN: {config.staffPin}
+                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-black text-emerald-300">
+                  Espera: {config.cooldownHours}h{config.enforceBusinessHours ? ` · ${config.openHour}–${config.closeHour}` : ''}
                 </span>
               </div>
               <p className="mt-1.5 text-emerald-200/80">
-                Cuando un cliente acerca su celular a tu tarjeta física NFC, te pedirá este PIN en pantalla para sellar sin riesgo de fraude.
+                Cada sello por tarjeta NFC o Caja queda registrado con <strong>fecha, hora exacta y barbero</strong>. Revisa el control anti-fraude en <strong>Panel del Dueño</strong>.
               </p>
             </div>
           </div>
@@ -752,6 +837,26 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                   </div>
                 )}
 
+                {/* Barber Attribution Selector */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5">
+                  <label className="flex items-center gap-2 text-xs font-bold text-zinc-300">
+                    <UserCheck className="h-4 w-4 text-yellow-400" />
+                    ¿Qué barbero lo atendió?
+                  </label>
+                  <select
+                    value={cajaBarberId}
+                    onChange={(e) => setCajaBarberId(e.target.value)}
+                    className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-bold text-white outline-none focus:border-yellow-500"
+                  >
+                    <option value="">Caja / Recepción</option>
+                    {barbers.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* 4 BIG TACTILE BUTTONS FOR CASHIER */}
                 <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
                   <button
@@ -800,12 +905,13 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                       {cajaResult.events.slice(0, 4).map((ev) => (
                         <div key={ev.id} className="flex items-center justify-between text-xs text-zinc-300">
                           <span>
-                            {ev.eventType === 'redeem' ? '🎁 Canje' : ev.eventType === 'welcome' ? '✨ Bienvenida' : '✂️ Sello'}
+                            {ev.eventType === 'redeem' ? '🎁 Canje' : ev.eventType === 'welcome' ? '✨ Bienvenida' : ev.eventType === 'adjust' ? '🛠️ Ajuste' : '✂️ Sello'}
                             {ev.serviceName ? ` (${ev.serviceName})` : ''} ·{' '}
-                            <span className="text-zinc-500">{ev.staffName} ({ev.source.toUpperCase()})</span>
+                            <span className="font-bold text-yellow-400/90">{ev.barberName || ev.staffName}</span>{' '}
+                            <span className="text-zinc-500">({ev.source.toUpperCase()})</span>
                           </span>
                           <span className="font-mono text-[11px] text-zinc-400">
-                            {new Date(ev.createdAt).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            {new Date(ev.createdAt).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                           </span>
                         </div>
                       ))}
@@ -952,6 +1058,18 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              onClick={() => {
+                                setAuditSearch(m.name);
+                                setAuditBarberFilter('all');
+                                auditSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              title="Ver historial exacto de sellos de este cliente"
+                              className="rounded-lg border border-zinc-700 bg-zinc-900 p-1.5 text-zinc-300 hover:border-yellow-400 hover:text-yellow-300"
+                            >
+                              <ClipboardList className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               disabled={m.stampsCurrent <= 0}
                               onClick={() => handleAdjustMemberStamps(m, 'minus1')}
                               title="Quitar 1 sello"
@@ -993,6 +1111,218 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
               </table>
             </div>
           </div>
+
+          {/* Anti-Fraud Audit & Exact Stamp Log */}
+          <div ref={auditSectionRef} className="space-y-4 rounded-2xl border border-zinc-800 bg-[#18181B] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-white">
+                  <ShieldCheck className="h-5 w-5 text-yellow-400" />
+                  Auditoría Anti-Fraude y Registro Exacto de Sellos
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Controla quién selló cada visita con fecha y hora exacta. Detecta si un barbero sella varios amigos seguidos por NFC.
+                </p>
+              </div>
+              {suspiciousAlerts.length === 0 ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-400">
+                  <Check className="h-3.5 w-3.5" /> Sin ráfagas sospechosas (7 días)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-extrabold text-red-400">
+                  <AlertTriangle className="h-3.5 w-3.5" /> {suspiciousAlerts.length} alerta{suspiciousAlerts.length > 1 ? 's' : ''} por revisar
+                </span>
+              )}
+            </div>
+
+            {suspiciousAlerts.length > 0 && (
+              <div className="space-y-2">
+                {suspiciousAlerts.map((al) => (
+                  <div
+                    key={al.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs font-bold ${
+                      al.severity === 'high'
+                        ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                        : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      {al.message}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAuditBarberFilter(al.barberName)}
+                      className="rounded-lg bg-black/30 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-black/50"
+                    >
+                      Filtrar a {al.barberName}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Per-Barber Summary Cards */}
+            {barberAudit.length > 0 && (
+              <div>
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                  Sellos entregados por barbero (compara con sus cortes reales del día)
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {barberAudit.map((ba) => (
+                    <button
+                      key={ba.barberName}
+                      type="button"
+                      onClick={() => setAuditBarberFilter(auditBarberFilter === ba.barberName ? 'all' : ba.barberName)}
+                      className={`rounded-xl border p-3.5 text-left transition-all ${
+                        auditBarberFilter === ba.barberName
+                          ? 'border-yellow-500 bg-yellow-500/10'
+                          : ba.hasBurstAlert
+                            ? 'border-red-500/50 bg-red-950/20 hover:border-red-400'
+                            : 'border-zinc-800 bg-zinc-900/70 hover:border-zinc-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-extrabold text-white">{ba.barberName}</span>
+                        {ba.hasBurstAlert && <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />}
+                      </div>
+                      <div className="mt-2 flex items-baseline gap-3">
+                        <div>
+                          <span className="text-xl font-black text-yellow-400">{ba.stampsToday}</span>
+                          <span className="ml-1 text-[10px] font-semibold text-zinc-400">hoy</span>
+                        </div>
+                        <div>
+                          <span className="text-sm font-extrabold text-zinc-200">{ba.stampsWeek}</span>
+                          <span className="ml-1 text-[10px] text-zinc-500">7d</span>
+                        </div>
+                        <div>
+                          <span className="text-sm font-bold text-zinc-400">{ba.stampsMonth}</span>
+                          <span className="ml-1 text-[10px] text-zinc-500">30d</span>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-[10px] text-zinc-400">
+                        NFC: <strong className="text-emerald-400">{ba.nfcCount}</strong> · Caja: <strong className="text-sky-400">{ba.cajaCount}</strong>
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Audit Log Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={auditBarberFilter}
+                  onChange={(e) => setAuditBarberFilter(e.target.value)}
+                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-bold text-white outline-none focus:border-yellow-500"
+                >
+                  <option value="all">Todos los barberos / staff</option>
+                  {Array.from(new Set(auditEvents.map((e) => e.barberName).filter(Boolean))).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                {(auditBarberFilter !== 'all' || auditSearch) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuditBarberFilter('all');
+                      setAuditSearch('');
+                    }}
+                    className="rounded-xl bg-zinc-800 px-3 py-2 text-xs font-bold text-zinc-300 hover:bg-zinc-700"
+                  >
+                    Limpiar filtro
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Buscar cliente, celular o barbero..."
+                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs text-white outline-none focus:border-yellow-500"
+              />
+            </div>
+
+            {/* Exact Timestamp Audit Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-800 text-zinc-400">
+                    <th className="py-2.5 pr-3 font-bold">Fecha y Hora Exacta</th>
+                    <th className="py-2.5 px-3 font-bold">Cliente</th>
+                    <th className="py-2.5 px-3 font-bold">Atendió (Barbero)</th>
+                    <th className="py-2.5 px-3 font-bold">Canal / Tarjeta</th>
+                    <th className="py-2.5 pl-3 text-right font-bold">Sellos</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {filteredAuditEvents.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-zinc-500">
+                        Sin registros de sellos para este filtro.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAuditEvents.slice(0, 60).map((ev) => (
+                      <tr key={ev.id} className="hover:bg-zinc-900/50">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-zinc-300">
+                          {new Date(ev.createdAt).toLocaleString('es-PE', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <p className="font-bold text-white">{ev.memberName}</p>
+                          {ev.memberPhone && <p className="text-[10px] text-zinc-500">{ev.memberPhone}</p>}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-bold text-yellow-300">
+                            {ev.barberName}
+                          </span>
+                          {ev.serviceName && (
+                            <p className="mt-0.5 text-[10px] text-zinc-400">{ev.serviceName}</p>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-[11px] text-zinc-400">
+                          {ev.source === 'nfc'
+                            ? `📶 NFC${ev.nfcCardLabel ? ` · ${ev.nfcCardLabel}` : ''}`
+                            : ev.source === 'admin'
+                              ? '🛠️ Ajuste dueño'
+                              : ev.source === 'welcome'
+                                ? '✨ Bienvenida'
+                                : `🧾 Caja (${ev.source.toUpperCase()})`}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right font-black">
+                          <span
+                            className={
+                              ev.eventType === 'redeem'
+                                ? 'text-amber-400'
+                                : ev.stampsDelta > 0
+                                  ? 'text-emerald-400'
+                                  : 'text-red-400'
+                            }
+                          >
+                            {ev.eventType === 'redeem'
+                              ? `🎁 Canje (${ev.stampsDelta})`
+                              : ev.stampsDelta > 0
+                                ? `+${ev.stampsDelta}`
+                                : ev.stampsDelta}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1011,42 +1341,61 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                     Tarjetas Físicas NFC (Sellador Seguro)
                   </h3>
                   <p className="mt-1 text-xs text-zinc-400">
-                    Graba cualquiera de estos enlaces en tus tarjetas físicas NFC (usando <strong>NFC Tools</strong> o el botón directo en Chrome Android). Con <strong>PIN de caja activado</strong>, nadie puede auto-sellarse aunque copie el enlace.
+                    Asigna cada tarjeta física NFC a un <strong>barbero específico</strong> y graba su enlace con <strong>NFC Tools</strong> o Chrome Android. Así cada sello registra automáticamente fecha, hora exacta y qué barbero lo dio.
                   </p>
                 </div>
               </div>
 
               <form onSubmit={handleCreateNfcCard} className="mt-4 grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-12">
+                <select
+                  value={newNfcBarberId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setNewNfcBarberId(id);
+                    const found = barbers.find((b) => b.id === id);
+                    if (found && (!newNfcLabel || newNfcLabel.startsWith('Tarjeta NFC') || newNfcLabel.startsWith('NFC ·'))) {
+                      setNewNfcLabel(`NFC · ${found.name}`);
+                    }
+                  }}
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-yellow-300 sm:col-span-4"
+                >
+                  <option value="">👤 Asignar a: Caja / Recepción</option>
+                  {barbers.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      ✂️ Barbero: {b.name}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="text"
                   value={newNfcLabel}
                   onChange={(e) => setNewNfcLabel(e.target.value)}
-                  placeholder="Ej. Barbero Mateo"
+                  placeholder="Nombre de tarjeta (Ej. NFC Mateo)"
                   className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-yellow-500 sm:col-span-4"
                 />
                 <select
                   value={newNfcMode}
-                  onChange={(e) => setNewNfcMode(e.target.value as 'service' | 'pin' | 'direct')}
+                  onChange={(e) => setNewNfcMode(e.target.value as 'direct' | 'service' | 'pin')}
                   className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-emerald-300 sm:col-span-4"
                 >
-                  <option value="service">✂️ Vinculado al servicio (Sin PIN)</option>
+                  <option value="direct">⚡ Toque directo automático (Sin PIN · Recomendado)</option>
+                  <option value="service">✂️ Exigir reserva/factura (Sin PIN)</option>
                   <option value="pin">🔒 Con PIN del barbero</option>
-                  <option value="direct">⚡ Toque directo (Solo límite 2h)</option>
                 </select>
                 <select
                   value={newNfcStamps}
                   onChange={(e) => setNewNfcStamps(Number(e.target.value) === 2 ? 2 : 1)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-2"
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-4"
                 >
-                  <option value={1}>+1 Sello</option>
-                  <option value={2}>+2 Doble</option>
+                  <option value={1}>+1 Sello por toque</option>
+                  <option value={2}>+2 Sello doble por toque</option>
                 </select>
                 <button
                   type="submit"
                   disabled={creatingNfc}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-500 px-3 py-2.5 text-xs font-black text-black hover:bg-yellow-400 sm:col-span-2"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-500 px-3 py-2.5 text-xs font-black text-black hover:bg-yellow-400 sm:col-span-8"
                 >
-                  <Plus className="h-4 w-4" /> Crear
+                  <Plus className="h-4 w-4" /> Crear Tarjeta NFC Asignada
                 </button>
               </form>
 
@@ -1075,9 +1424,22 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                                 {card.active ? 'Activa' : 'Pausada'}
                               </span>
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                              <select
+                                value={card.barberId || ''}
+                                onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
+                                title="Barbero responsable de esta tarjeta NFC"
+                                className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] font-bold text-yellow-300 outline-none focus:border-yellow-500"
+                              >
+                                <option value="">👤 Caja / Recepción</option>
+                                {barbers.map((b) => (
+                                  <option key={b.id} value={b.id}>
+                                    ✂️ {b.name}
+                                  </option>
+                                ))}
+                              </select>
                               <span>
-                                {card.requireServiceLink ? '✂️ Vinculado a corte/factura (Sin PIN)' : card.requirePin ? '🔒 Con PIN propio' : '⚡ Toque directo'} · {card.usesCount} usos
+                                {card.requireServiceLink ? '✂️ Exige reserva/factura' : card.requirePin ? '🔒 Con PIN propio' : '⚡ Toque directo'} · {card.usesCount} usos
                               </span>
                               {card.requirePin && (
                                 editingPinId === card.id ? (
@@ -1223,11 +1585,50 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                   <input
                     type="number"
                     min={0}
-                    max={48}
+                    max={720}
                     value={config.cooldownHours}
                     onChange={(e) => setConfig({ ...config, cooldownHours: Number(e.target.value) })}
                     className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm font-semibold text-white"
                   />
+                </div>
+
+                <div className="sm:col-span-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-extrabold text-emerald-300">
+                      <input
+                        type="checkbox"
+                        checked={config.enforceBusinessHours}
+                        onChange={(e) => setConfig({ ...config, enforceBusinessHours: e.target.checked })}
+                        className="h-4 w-4 rounded accent-emerald-500"
+                      />
+                      Bloquear sellos fuera de horario laboral (hora Perú)
+                    </label>
+                    <span className="text-[11px] text-emerald-200/75">
+                      Evita que sellen tarjetas NFC después del cierre
+                    </span>
+                  </div>
+                  {config.enforceBusinessHours && (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-zinc-400">Hora de apertura</label>
+                        <input
+                          type="time"
+                          value={config.openHour}
+                          onChange={(e) => setConfig({ ...config, openHour: e.target.value })}
+                          className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-bold text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-bold text-zinc-400">Hora de cierre</label>
+                        <input
+                          type="time"
+                          value={config.closeHour}
+                          onChange={(e) => setConfig({ ...config, closeHour: e.target.value })}
+                          className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-bold text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>

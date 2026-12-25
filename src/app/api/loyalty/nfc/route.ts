@@ -16,22 +16,50 @@ export async function POST(req: Request) {
 
   const body = await req.json();
   const label = String(body?.label || 'Tarjeta NFC Barbero').trim().slice(0, 60);
-  const requireServiceLink = body?.requireServiceLink !== false;
+  const requireServiceLink = Boolean(body?.requireServiceLink);
   const requirePin = Boolean(body?.requirePin);
   const stampsAmount = Number(body?.stampsAmount) === 2 ? 2 : 1;
   const rawPin = sanitizePin(body?.cardPin);
   const cardPin = rawPin.length >= 4 ? rawPin : String(1000 + crypto.randomInt(9000));
+  const rawBarberId = String(body?.barberId || '').trim();
 
   const id = `nfc-${Date.now()}`;
   const nfcToken = crypto.randomBytes(12).toString('hex');
 
   const sql = await ensureDbReady();
+  let barberId = '';
+  let barberName = String(body?.barberName || '').trim().slice(0, 80);
+
+  if (rawBarberId) {
+    const bRows = await sql`
+      SELECT id, name FROM barbers
+      WHERE id = ${rawBarberId} AND tenant_id = ${session.tenantId}
+      LIMIT 1
+    `;
+    if (bRows.length) {
+      barberId = String(bRows[0].id);
+      barberName = String(bRows[0].name);
+    }
+  }
+  if (!barberName) {
+    barberName = 'Caja / Recepción';
+  }
+
   await sql`
-    INSERT INTO loyalty_nfc_cards (id, tenant_id, label, nfc_token, require_pin, require_service_link, card_pin, stamps_amount, active)
-    VALUES (${id}, ${session.tenantId}, ${label}, ${nfcToken}, ${requirePin}, ${requireServiceLink}, ${cardPin}, ${stampsAmount}, TRUE)
+    INSERT INTO loyalty_nfc_cards (
+      id, tenant_id, label, nfc_token, require_pin, require_service_link,
+      card_pin, stamps_amount, barber_id, barber_name, active
+    )
+    VALUES (
+      ${id}, ${session.tenantId}, ${label}, ${nfcToken}, ${requirePin}, ${requireServiceLink},
+      ${cardPin}, ${stampsAmount}, ${barberId}, ${barberName}, TRUE
+    )
   `;
 
-  return NextResponse.json({ ok: true, id, nfcToken, label, requirePin, requireServiceLink, cardPin, stampsAmount }, { status: 201 });
+  return NextResponse.json(
+    { ok: true, id, nfcToken, label, requirePin, requireServiceLink, cardPin, stampsAmount, barberId, barberName },
+    { status: 201 }
+  );
 }
 
 export async function PATCH(req: Request) {
@@ -52,6 +80,27 @@ export async function PATCH(req: Request) {
   }
   if (typeof body?.requireServiceLink === 'boolean') {
     await sql`UPDATE loyalty_nfc_cards SET require_service_link = ${body.requireServiceLink} WHERE id = ${id} AND tenant_id = ${session.tenantId}`;
+  }
+  if (typeof body?.barberId === 'string') {
+    const rawBarberId = body.barberId.trim();
+    let barberId = '';
+    let barberName = 'Caja / Recepción';
+    if (rawBarberId) {
+      const bRows = await sql`
+        SELECT id, name FROM barbers
+        WHERE id = ${rawBarberId} AND tenant_id = ${session.tenantId}
+        LIMIT 1
+      `;
+      if (bRows.length) {
+        barberId = String(bRows[0].id);
+        barberName = String(bRows[0].name);
+      }
+    }
+    await sql`
+      UPDATE loyalty_nfc_cards
+      SET barber_id = ${barberId}, barber_name = ${barberName}
+      WHERE id = ${id} AND tenant_id = ${session.tenantId}
+    `;
   }
   if (typeof body?.cardPin === 'string') {
     const cleanPin = sanitizePin(body.cardPin);

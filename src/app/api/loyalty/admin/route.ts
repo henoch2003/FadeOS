@@ -15,7 +15,7 @@ export async function GET() {
 
   await sql`INSERT INTO loyalty_configs (tenant_id) VALUES (${tenantId}) ON CONFLICT (tenant_id) DO NOTHING`;
 
-  const [cfgRows, members, events, nfcCards] = await Promise.all([
+  const [cfgRows, members, events, nfcCards, barbers] = await Promise.all([
     sql`SELECT * FROM loyalty_configs WHERE tenant_id = ${tenantId} LIMIT 1`,
     sql`
       SELECT id, qr_token, name, phone, birthday, stamps_current, stamps_lifetime, visits_count, redemptions_count, last_visit_at, created_at
@@ -25,22 +25,36 @@ export async function GET() {
       LIMIT 300
     `,
     sql`
-      SELECT id, member_id, event_type, stamps_delta, source, staff_name, created_at
-      FROM loyalty_events
-      WHERE tenant_id = ${tenantId} AND created_at > NOW() - INTERVAL '60 days'
-      ORDER BY created_at DESC
+      SELECT
+        e.id, e.member_id, e.event_type, e.stamps_delta, e.source,
+        e.staff_name, e.barber_id, e.barber_name, e.nfc_card_id, e.nfc_card_label,
+        e.service_name, e.service_price, e.created_at,
+        m.name AS member_name, m.phone AS member_phone
+      FROM loyalty_events e
+      LEFT JOIN loyalty_members m ON m.id = e.member_id AND m.tenant_id = e.tenant_id
+      WHERE e.tenant_id = ${tenantId} AND e.created_at > NOW() - INTERVAL '60 days'
+      ORDER BY e.created_at DESC
+      LIMIT 250
     `,
     sql`
-      SELECT id, label, nfc_token, require_pin, require_service_link, card_pin, stamps_amount, active, uses_count, created_at
+      SELECT id, label, nfc_token, barber_id, barber_name, require_pin, require_service_link, card_pin, stamps_amount, active, uses_count, created_at
       FROM loyalty_nfc_cards
       WHERE tenant_id = ${tenantId}
       ORDER BY created_at DESC
+    `,
+    sql`
+      SELECT id, name, specialty
+      FROM barbers
+      WHERE tenant_id = ${tenantId}
+      ORDER BY name ASC
     `,
   ]);
 
   const c = cfgRows[0];
   const stampsRequired = Number(c?.stamps_required || 10);
   const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
   const weekAgo = new Date(now.getTime() - 7 * 86400000);
   const monthAgo = new Date(now.getTime() - 30 * 86400000);
   const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
@@ -70,6 +84,120 @@ export async function GET() {
     weeklyChart.push({ week: label, visitas, nuevos });
   }
 
+  // Per-barber audit aggregation + anti-fraud burst detection
+  const barberMap = new Map<
+    string,
+    {
+      barberName: string;
+      stampsToday: number;
+      stampsWeek: number;
+      stampsMonth: number;
+      nfcCount: number;
+      cajaCount: number;
+      lastStampAt: string;
+      nfcTimestamps7d: number[];
+    }
+  >();
+
+  for (const ev of stampEvents) {
+    const who = String(ev.barber_name || ev.staff_name || 'Caja / Sin asignar').trim() || 'Caja / Sin asignar';
+    const ts = new Date(ev.created_at).getTime();
+    const cur = barberMap.get(who) || {
+      barberName: who,
+      stampsToday: 0,
+      stampsWeek: 0,
+      stampsMonth: 0,
+      nfcCount: 0,
+      cajaCount: 0,
+      lastStampAt: String(ev.created_at),
+      nfcTimestamps7d: [],
+    };
+    const delta = Math.max(1, Number(ev.stamps_delta || 1));
+    if (ts >= startOfToday.getTime()) cur.stampsToday += delta;
+    if (ts >= weekAgo.getTime()) cur.stampsWeek += delta;
+    if (ts >= monthAgo.getTime()) cur.stampsMonth += delta;
+    if (ev.source === 'nfc') {
+      cur.nfcCount += delta;
+      if (ts >= weekAgo.getTime()) cur.nfcTimestamps7d.push(ts);
+    } else {
+      cur.cajaCount += delta;
+    }
+    if (ts > new Date(cur.lastStampAt).getTime()) {
+      cur.lastStampAt = String(ev.created_at);
+    }
+    barberMap.set(who, cur);
+  }
+
+  const suspiciousAlerts: Array<{ id: string; severity: 'high' | 'medium'; message: string; barberName: string; timestamp: string }> = [];
+
+  const barberAudit = Array.from(barberMap.values())
+    .map((b) => {
+      // Check burst: >= 3 NFC stamps within any 15-minute window in the last 7 days
+      const sorted = [...b.nfcTimestamps7d].sort((a, z) => a - z);
+      let maxIn15m = 0;
+      let burstTs = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        let j = i;
+        while (j < sorted.length && sorted[j] - sorted[i] <= 15 * 60 * 1000) {
+          j++;
+        }
+        const count = j - i;
+        if (count > maxIn15m) {
+          maxIn15m = count;
+          burstTs = sorted[j - 1];
+        }
+      }
+      if (maxIn15m >= 3) {
+        suspiciousAlerts.push({
+          id: `burst-${b.barberName}`,
+          severity: 'high',
+          barberName: b.barberName,
+          timestamp: new Date(burstTs).toISOString(),
+          message: `Ráfaga NFC detectada: ${b.barberName} aplicó ${maxIn15m} sellos NFC en menos de 15 minutos.`,
+        });
+      }
+      return {
+        barberName: b.barberName,
+        stampsToday: b.stampsToday,
+        stampsWeek: b.stampsWeek,
+        stampsMonth: b.stampsMonth,
+        nfcCount: b.nfcCount,
+        cajaCount: b.cajaCount,
+        lastStampAt: b.lastStampAt,
+        hasBurstAlert: maxIn15m >= 3,
+      };
+    })
+    .sort((a, b) => b.stampsWeek - a.stampsWeek || b.stampsMonth - a.stampsMonth);
+
+  // Check rapid repeat: same barber stamping same client >= 2 times within 24h
+  const pairMap = new Map<string, Array<{ ts: number; memberName: string; barberName: string }>>();
+  for (const ev of stampEvents) {
+    const ts = new Date(ev.created_at).getTime();
+    if (ts < weekAgo.getTime()) continue;
+    const who = String(ev.barber_name || ev.staff_name || 'Caja').trim();
+    const key = `${who}::${ev.member_id}`;
+    const arr = pairMap.get(key) || [];
+    arr.push({ ts, memberName: String(ev.member_name || 'Cliente'), barberName: who });
+    pairMap.set(key, arr);
+  }
+  pairMap.forEach((arr, key) => {
+    if (arr.length < 2) return;
+    arr.sort((a, b) => a.ts - b.ts);
+    for (let i = 1; i < arr.length; i++) {
+      const diffHours = (arr[i].ts - arr[i - 1].ts) / 3600000;
+      if (diffHours <= 24) {
+        suspiciousAlerts.push({
+          id: `repeat-${key}`,
+          severity: 'medium',
+          barberName: arr[i].barberName,
+          timestamp: new Date(arr[i].ts).toISOString(),
+          message: `Cliente repetido rápido: ${arr[i].barberName} selló a ${arr[i].memberName} 2 veces en ${Math.max(1, Math.round(diffHours))}h.`,
+        });
+        break;
+      }
+    }
+  });
+
   return NextResponse.json({
     ok: true,
     config: {
@@ -77,7 +205,10 @@ export async function GET() {
       rewardTitle: String(c?.reward_title || '1 Corte Clásico Gratis'),
       stampsRequired,
       welcomeStamps: Number(c?.welcome_stamps ?? 2),
-      cooldownHours: Number(c?.cooldown_hours ?? 2),
+      cooldownHours: Number(c?.cooldown_hours ?? 24),
+      enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
+      openHour: String(c?.open_hour || '09:00'),
+      closeHour: String(c?.close_hour || '21:00'),
       cardStyle: String(c?.card_style || 'crema-verde'),
       brandColor: String(c?.brand_color || '#0F3D2E'),
       accentColor: String(c?.accent_color || '#D9AA4F'),
@@ -90,6 +221,29 @@ export async function GET() {
       repeatRatePct,
     },
     weeklyChart,
+    barbers: barbers.map((b) => ({
+      id: String(b.id),
+      name: String(b.name),
+      specialty: String(b.specialty || ''),
+    })),
+    barberAudit,
+    suspiciousAlerts,
+    auditEvents: events.map((e) => ({
+      id: String(e.id),
+      memberId: String(e.member_id),
+      memberName: String(e.member_name || 'Cliente eliminado'),
+      memberPhone: String(e.member_phone || ''),
+      eventType: String(e.event_type),
+      stampsDelta: Number(e.stamps_delta || 0),
+      source: String(e.source || 'qr'),
+      staffName: String(e.staff_name || ''),
+      barberId: String(e.barber_id || ''),
+      barberName: String(e.barber_name || e.staff_name || 'Sistema'),
+      nfcCardLabel: String(e.nfc_card_label || ''),
+      serviceName: String(e.service_name || ''),
+      servicePrice: Number(e.service_price || 0),
+      createdAt: String(e.created_at),
+    })),
     members: members.map((m) => {
       const stamps = Number(m.stamps_current);
       const remaining = Math.max(0, stampsRequired - stamps);
@@ -122,8 +276,10 @@ export async function GET() {
       id: n.id,
       label: n.label,
       nfcToken: n.nfc_token,
+      barberId: String(n.barber_id || ''),
+      barberName: String(n.barber_name || 'Caja / Recepción'),
       requirePin: Boolean(n.require_pin),
-      requireServiceLink: n.require_service_link !== false,
+      requireServiceLink: Boolean(n.require_service_link),
       cardPin: String(n.card_pin || ''),
       stampsAmount: Number(n.stamps_amount || 1),
       active: Boolean(n.active),
@@ -164,7 +320,7 @@ export async function PATCH(req: Request) {
     `;
     if (delta !== 0) {
       await sql`
-        INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name)
+        INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name, barber_name)
         VALUES (
           ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
           ${session.tenantId},
@@ -173,6 +329,7 @@ export async function PATCH(req: Request) {
           ${delta},
           'admin',
           ${session.userId},
+          ${session.name},
           ${session.name}
         )
       `;
@@ -182,7 +339,11 @@ export async function PATCH(req: Request) {
   const rewardTitle = String(body?.rewardTitle || '1 Corte Clásico Gratis').trim().slice(0, 100);
   const stampsRequired = Math.max(3, Math.min(20, Math.trunc(Number(body?.stampsRequired) || 10)));
   const welcomeStamps = Math.max(0, Math.min(stampsRequired - 1, Math.trunc(Number(body?.welcomeStamps) ?? 2)));
-  const cooldownHours = Math.max(0, Math.min(48, Math.trunc(Number(body?.cooldownHours) ?? 2)));
+  const cooldownHours = Math.max(0, Math.min(720, Math.trunc(Number(body?.cooldownHours) ?? 24)));
+  const enforceBusinessHours = body?.enforceBusinessHours !== false;
+  const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const openHour = timeRe.test(String(body?.openHour || '')) ? String(body.openHour) : '09:00';
+  const closeHour = timeRe.test(String(body?.closeHour || '')) ? String(body.closeHour) : '21:00';
   const cardStyle = body?.cardStyle === 'corporativo' ? 'corporativo' : 'crema-verde';
   const brandColor = /^#[0-9a-fA-F]{6}$/.test(String(body?.brandColor || '')) ? String(body.brandColor) : '#0F3D2E';
   const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(body?.accentColor || '')) ? String(body.accentColor) : '#D9AA4F';
@@ -192,10 +353,12 @@ export async function PATCH(req: Request) {
   await sql`
     INSERT INTO loyalty_configs (
       tenant_id, reward_title, stamps_required, welcome_stamps, cooldown_hours,
+      enforce_business_hours, open_hour, close_hour,
       card_style, brand_color, accent_color, staff_pin, updated_at
     )
     VALUES (
       ${session.tenantId}, ${rewardTitle}, ${stampsRequired}, ${welcomeStamps}, ${cooldownHours},
+      ${enforceBusinessHours}, ${openHour}, ${closeHour},
       ${cardStyle}, ${brandColor}, ${accentColor}, ${staffPin}, NOW()
     )
     ON CONFLICT (tenant_id) DO UPDATE SET
@@ -203,6 +366,9 @@ export async function PATCH(req: Request) {
       stamps_required = EXCLUDED.stamps_required,
       welcome_stamps = EXCLUDED.welcome_stamps,
       cooldown_hours = EXCLUDED.cooldown_hours,
+      enforce_business_hours = EXCLUDED.enforce_business_hours,
+      open_hour = EXCLUDED.open_hour,
+      close_hour = EXCLUDED.close_hour,
       card_style = EXCLUDED.card_style,
       brand_color = EXCLUDED.brand_color,
       accent_color = EXCLUDED.accent_color,

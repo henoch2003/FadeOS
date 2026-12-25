@@ -195,7 +195,7 @@ export async function ensureDbReady() {
       reward_title TEXT NOT NULL DEFAULT '1 Corte Clásico Gratis',
       stamps_required INTEGER NOT NULL DEFAULT 10,
       welcome_stamps INTEGER NOT NULL DEFAULT 2,
-      cooldown_hours INTEGER NOT NULL DEFAULT 2,
+      cooldown_hours INTEGER NOT NULL DEFAULT 24,
       card_style TEXT NOT NULL DEFAULT 'crema-verde',
       brand_color TEXT NOT NULL DEFAULT '#0F3D2E',
       accent_color TEXT NOT NULL DEFAULT '#D9AA4F',
@@ -234,7 +234,7 @@ export async function ensureDbReady() {
       tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
       label TEXT NOT NULL,
       nfc_token TEXT UNIQUE NOT NULL,
-      require_pin BOOLEAN NOT NULL DEFAULT TRUE,
+      require_pin BOOLEAN NOT NULL DEFAULT FALSE,
       card_pin TEXT NOT NULL DEFAULT '',
       stamps_amount INTEGER NOT NULL DEFAULT 1,
       active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -242,10 +242,19 @@ export async function ensureDbReady() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
   await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS card_pin TEXT NOT NULL DEFAULT ''`;
-  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS require_service_link BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS require_service_link BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_name TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS booking_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_price NUMERIC NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS barber_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS nfc_card_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS nfc_card_label TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS enforce_business_hours BOOLEAN NOT NULL DEFAULT TRUE`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS open_hour TEXT NOT NULL DEFAULT '09:00'`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS close_hour TEXT NOT NULL DEFAULT '21:00'`;
   await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
 

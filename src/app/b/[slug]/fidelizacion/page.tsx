@@ -54,6 +54,9 @@ interface LoyaltyHistoryItem {
   eventType: string;
   stampsDelta: number;
   source: string;
+  staffName?: string;
+  barberName?: string;
+  nfcCardLabel?: string;
   serviceName?: string;
   servicePrice?: number;
   createdAt: string;
@@ -265,11 +268,12 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
         const cleanUrl = `${window.location.pathname}`;
         window.history.replaceState({}, '', cleanUrl);
       }
-      const srvSuffix = data.linkedServiceName ? ` · Servicio: ${data.linkedServiceName}` : '';
+      const barberSuffix = data.barberName ? ` · Atendió: ${data.barberName}` : '';
+      const srvSuffix = data.linkedServiceName ? ` (${data.linkedServiceName})` : '';
       setCelebrationMsg(
         data.rewardReady
-          ? `¡+${data.added} sello aplicado${srvSuffix}! 🎉 ¡Ya tienes tu premio listo!`
-          : `¡+${data.added} sello${data.added > 1 ? 's' : ''} aplicado${srvSuffix}!`
+          ? `¡+${data.added} sello aplicado${barberSuffix}${srvSuffix}! 🎉 ¡Ya tienes tu premio listo!`
+          : `¡+${data.added} sello${data.added > 1 ? 's' : ''} aplicado${barberSuffix}${srvSuffix}!`
       );
       setTimeout(() => setCelebrationMsg(''), 6000);
       await loadData(member.qrToken, '');
@@ -783,15 +787,17 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                                   ? '⚡ Sello doble'
                                   : '✂️ Sello sumado'}
                           </p>
-                          {ev.serviceName && (
-                            <p className="text-[11px] font-semibold opacity-80">
-                              Servicio: {ev.serviceName}{ev.servicePrice ? ` (S/ ${ev.servicePrice})` : ''}
+                          {(ev.barberName || ev.staffName) && ev.eventType !== 'welcome' && (
+                            <p className="text-[11px] font-semibold opacity-85">
+                              Atendió: {ev.barberName || ev.staffName}
+                              {ev.serviceName ? ` · ${ev.serviceName}` : ''}
                             </p>
                           )}
                           <p className="text-[11px] opacity-60">
-                            {new Date(ev.createdAt).toLocaleDateString('es-PE', {
+                            {new Date(ev.createdAt).toLocaleString('es-PE', {
                               day: '2-digit',
                               month: 'short',
+                              year: 'numeric',
                               hour: '2-digit',
                               minute: '2-digit',
                             })}{' '}

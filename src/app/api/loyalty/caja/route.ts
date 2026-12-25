@@ -5,6 +5,29 @@ import { getServerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
+
+function isWithinBusinessHoursLima(openHour: string, closeHour: string): { allowed: boolean; currentLima: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+  const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '00');
+  const nowMin = hh * 60 + mm;
+  const [oh, om] = String(openHour || '09:00').split(':').map((n) => Number(n) || 0);
+  const [ch, cm] = String(closeHour || '21:00').split(':').map((n) => Number(n) || 0);
+  const openMin = oh * 60 + om;
+  const closeMin = ch * 60 + cm;
+  const currentLima = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (closeMin >= openMin) {
+    return { allowed: nowMin >= openMin && nowMin <= closeMin, currentLima };
+  }
+  // Overnight shift fallback
+  return { allowed: nowMin >= openMin || nowMin <= closeMin, currentLima };
+}
+
 function normalizePhone(raw: string): string {
   return String(raw || '').replace(/\D/g, '').slice(-15);
 }
@@ -36,7 +59,7 @@ export async function GET(req: Request) {
   const cfgRows = await sql`SELECT * FROM loyalty_configs WHERE tenant_id = ${session.tenantId} LIMIT 1`;
   const cfg = cfgRows[0];
   const stampsRequired = Number(cfg?.stamps_required || 10);
-  const cooldownHours = Number(cfg?.cooldown_hours ?? 2);
+  const cooldownHours = Number(cfg?.cooldown_hours ?? 24);
 
   const rows = await sql`
     SELECT id, qr_token, name, phone, birthday, stamps_current, stamps_lifetime, visits_count, redemptions_count, last_visit_at, created_at
@@ -69,11 +92,11 @@ export async function GET(req: Request) {
   }
 
   const events = await sql`
-    SELECT id, event_type, stamps_delta, source, staff_name, service_name, service_price, created_at
+    SELECT id, event_type, stamps_delta, source, staff_name, barber_name, nfc_card_label, service_name, service_price, created_at
     FROM loyalty_events
     WHERE tenant_id = ${session.tenantId} AND member_id = ${m.id}
     ORDER BY created_at DESC
-    LIMIT 10
+    LIMIT 15
   `;
 
   return NextResponse.json({
@@ -99,6 +122,8 @@ export async function GET(req: Request) {
       stampsDelta: Number(e.stamps_delta),
       source: e.source,
       staffName: e.staff_name || 'Caja',
+      barberName: e.barber_name || e.staff_name || 'Caja',
+      nfcCardLabel: e.nfc_card_label || '',
       serviceName: e.service_name || '',
       servicePrice: Number(e.service_price || 0),
       createdAt: e.created_at,
@@ -123,7 +148,7 @@ export async function POST(req: Request) {
   const cfgRows = await sql`SELECT * FROM loyalty_configs WHERE tenant_id = ${session.tenantId} LIMIT 1`;
   const cfg = cfgRows[0];
   const stampsRequired = Number(cfg?.stamps_required || 10);
-  const cooldownHours = Number(cfg?.cooldown_hours ?? 2);
+  const cooldownHours = Number(cfg?.cooldown_hours ?? 24);
 
   const mRows = await sql`
     SELECT id, name, stamps_current
@@ -134,7 +159,39 @@ export async function POST(req: Request) {
   if (!mRows.length) return NextResponse.json({ error: 'Cliente no encontrado.' }, { status: 404 });
   const member = mRows[0];
 
+  let barberId = '';
+  let barberName = String(body?.barberName || '').trim().slice(0, 80);
+  const rawBarberId = String(body?.barberId || '').trim();
+  if (rawBarberId) {
+    const bRows = await sql`
+      SELECT id, name FROM barbers
+      WHERE id = ${rawBarberId} AND tenant_id = ${session.tenantId}
+      LIMIT 1
+    `;
+    if (bRows.length) {
+      barberId = String(bRows[0].id);
+      barberName = String(bRows[0].name);
+    }
+  }
+  if (!barberName) {
+    barberName = session.name || 'Caja';
+  }
+
   if (action === 'stamp') {
+    const enforceBusinessHours = Boolean(cfg?.enforce_business_hours ?? true);
+    const openHour = String(cfg?.open_hour || '09:00');
+    const closeHour = String(cfg?.close_hour || '21:00');
+    if (enforceBusinessHours) {
+      const check = isWithinBusinessHoursLima(openHour, closeHour);
+      if (!check.allowed) {
+        return NextResponse.json(
+          {
+            error: `Fuera de horario laboral (${openHour} – ${closeHour}, hora actual ${check.currentLima}). No se pueden registrar sellos fuera del horario de atención.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const amount = Number(body?.amount) === 2 ? 2 : 1;
     const serviceName = String(body?.serviceName || '').trim().slice(0, 80);
     const servicePrice = Math.max(0, Number(body?.servicePrice) || 0);
@@ -170,7 +227,10 @@ export async function POST(req: Request) {
       WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
     `;
     await sql`
-      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name, service_name, service_price)
+      INSERT INTO loyalty_events (
+        id, tenant_id, member_id, event_type, stamps_delta, source,
+        staff_user_id, staff_name, barber_id, barber_name, service_name, service_price
+      )
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${session.tenantId},
@@ -180,6 +240,8 @@ export async function POST(req: Request) {
         ${source},
         ${session.userId},
         ${session.name},
+        ${barberId},
+        ${barberName},
         ${serviceName},
         ${servicePrice}
       )
@@ -203,7 +265,10 @@ export async function POST(req: Request) {
       WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
     `;
     await sql`
-      INSERT INTO loyalty_events (id, tenant_id, member_id, event_type, stamps_delta, source, staff_user_id, staff_name)
+      INSERT INTO loyalty_events (
+        id, tenant_id, member_id, event_type, stamps_delta, source,
+        staff_user_id, staff_name, barber_id, barber_name
+      )
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${session.tenantId},
@@ -212,7 +277,9 @@ export async function POST(req: Request) {
         ${-stampsRequired},
         ${source},
         ${session.userId},
-        ${session.name}
+        ${session.name},
+        ${barberId},
+        ${barberName}
       )
     `;
     return NextResponse.json({ ok: true, stampsCurrent: 0, redeemed: true });
