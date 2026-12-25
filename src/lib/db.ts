@@ -189,6 +189,57 @@ export async function ensureDbReady() {
       VALUES ('main')
       ON CONFLICT (id) DO NOTHING
     `;
+    await sql`CREATE TABLE IF NOT EXISTS loyalty_configs (
+      tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      reward_title TEXT NOT NULL DEFAULT '1 Corte Clásico Gratis',
+      stamps_required INTEGER NOT NULL DEFAULT 10,
+      welcome_stamps INTEGER NOT NULL DEFAULT 2,
+      cooldown_hours INTEGER NOT NULL DEFAULT 2,
+      card_style TEXT NOT NULL DEFAULT 'crema-verde',
+      brand_color TEXT NOT NULL DEFAULT '#0F3D2E',
+      accent_color TEXT NOT NULL DEFAULT '#D9AA4F',
+      staff_pin TEXT NOT NULL DEFAULT '1234',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS loyalty_members (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      qr_token TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      birthday TEXT NOT NULL DEFAULT '',
+      consent_accepted BOOLEAN NOT NULL DEFAULT TRUE,
+      stamps_current INTEGER NOT NULL DEFAULT 0,
+      stamps_lifetime INTEGER NOT NULL DEFAULT 0,
+      visits_count INTEGER NOT NULL DEFAULT 1,
+      redemptions_count INTEGER NOT NULL DEFAULT 0,
+      last_visit_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (tenant_id, phone)
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS loyalty_events (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      member_id TEXT NOT NULL REFERENCES loyalty_members(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      stamps_delta INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'qr',
+      staff_user_id TEXT NOT NULL DEFAULT '',
+      staff_name TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE TABLE IF NOT EXISTS loyalty_nfc_cards (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      nfc_token TEXT UNIQUE NOT NULL,
+      require_pin BOOLEAN NOT NULL DEFAULT TRUE,
+      stamps_amount INTEGER NOT NULL DEFAULT 1,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      uses_count INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
 
     // Seed initial demo tenant only once (never re-seed after founder deletes demos)
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;

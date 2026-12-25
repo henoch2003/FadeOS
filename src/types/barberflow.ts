@@ -104,7 +104,7 @@ export interface Product {
 
 export interface SocialLink {
   id: string;
-  platform: 'Instagram' | 'TikTok' | 'WhatsApp' | 'Facebook' | 'YouTube' | 'Google Maps' | 'Web';
+  platform: string;
   label: string;
   handle: string;
   url: string;

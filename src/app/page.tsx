@@ -3,7 +3,9 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
+import LoyaltyModule from '@/components/LoyaltyModule';
 import InstallAppButton from '@/components/InstallAppButton';
+import { SOCIAL_ICON_GALLERY, renderSocialBrandIcon } from '@/lib/socialIcons';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -82,6 +84,7 @@ type NavSection =
   | 'tienda'
   | 'redes'
   | 'diseno'
+  | 'fidelizacion'
   | 'equipo'
   | 'facturacion'
   | 'clientes'
@@ -188,7 +191,7 @@ interface CartItem {
 
 interface SocialLink {
   id: string;
-  platform: 'Instagram' | 'TikTok' | 'WhatsApp' | 'Facebook' | 'YouTube' | 'Google Maps' | 'Web';
+  platform: string;
   label: string;
   handle: string;
   url: string;
@@ -1459,6 +1462,7 @@ export default function App() {
     { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '', enabled: tenantModules.tienda },
     { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
     { id: 'diseno', label: 'Diseño y Colores', icon: Palette, enabled: true },
+    { id: 'fidelizacion', label: 'Fidelización & NFC', icon: Award, enabled: tenantModules.fidelizacion },
     { id: 'equipo', label: 'Equipo', icon: Users, enabled: tenantModules.equipo },
     { id: 'facturacion', label: 'Facturación', icon: Receipt, enabled: tenantModules.facturacion },
     { id: 'clientes', label: 'Clientes', icon: UserCheck, enabled: tenantModules.clientes },
@@ -1479,6 +1483,7 @@ export default function App() {
     tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos de barbería', ctaLabel: '+ Nuevo Producto', onCta: () => setProductModalOpen(true) },
     redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
+    fidelizacion: { title: 'Fidelización & Sellador NFC', subtitle: 'Tarjeta digital de sellos, caja QR/NFC, panel de métricas y tarjetas físicas NFC' },
     equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, asistencia diaria y comisiones', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
     clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
@@ -1488,16 +1493,13 @@ export default function App() {
 
   const currentMeta = sectionMeta[section];
 
-  const renderSocialIcon = (platform: SocialLink['platform']) => {
-    switch (platform) {
-      case 'Instagram': return <Instagram className="h-4 w-4 text-pink-400" />;
-      case 'Facebook': return <Facebook className="h-4 w-4 text-blue-400" />;
-      case 'YouTube': return <Youtube className="h-4 w-4 text-red-400" />;
-      case 'WhatsApp': return <MessageCircle className="h-4 w-4 text-emerald-400" />;
-      case 'Google Maps': return <MapPin className="h-4 w-4 text-amber-400" />;
-      case 'TikTok': return <Sparkles className="h-4 w-4 text-cyan-400" />;
-      default: return <Globe className="h-4 w-4 text-yellow-400" />;
-    }
+  const renderSocialIcon = (platform: string) => {
+    const meta = SOCIAL_ICON_GALLERY.find((x) => x.id.toLowerCase() === String(platform || '').toLowerCase());
+    return (
+      <span style={{ color: meta?.color || '#EAB308' }}>
+        {renderSocialBrandIcon(platform, 'h-4 w-4')}
+      </span>
+    );
   };
 
   // ============================================================================
@@ -2368,6 +2370,14 @@ export default function App() {
           {/* ============================================================== */}
           {section === 'diseno' && (
             <ThemeDesigner
+              shopName={activeTenant.name}
+              slug={activeTenant.slug}
+              onToast={showToast}
+            />
+          )}
+
+          {section === 'fidelizacion' && (
+            <LoyaltyModule
               shopName={activeTenant.name}
               slug={activeTenant.slug}
               onToast={showToast}
@@ -3739,16 +3749,37 @@ export default function App() {
               className="space-y-3.5"
             >
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Plataforma</label>
-                <select
-                  value={socialForm.platform}
-                  onChange={(e) => setSocialForm({ ...socialForm, platform: e.target.value as SocialLink['platform'] })}
-                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
-                >
-                  {(['Instagram', 'TikTok', 'WhatsApp', 'Facebook', 'YouTube', 'Google Maps', 'Web'] as const).map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Elige un ícono (Redes sociales y otros)
+                </label>
+                <div className="grid max-h-48 grid-cols-4 gap-2 overflow-y-auto rounded-xl border border-[#27272A] bg-[#121215] p-2">
+                  {SOCIAL_ICON_GALLERY.map((opt) => {
+                    const active = socialForm.platform === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setSocialForm((prev) => ({
+                            ...prev,
+                            platform: opt.id,
+                            label: prev.label.trim() ? prev.label : opt.label,
+                            handle: prev.handle.trim() ? prev.handle : opt.placeholderHandle,
+                            url: prev.url.trim() ? prev.url : opt.placeholderUrl,
+                          }))
+                        }
+                        className={`flex flex-col items-center justify-center gap-1 rounded-lg border p-2 text-center transition-all cursor-pointer ${
+                          active
+                            ? 'border-yellow-400 bg-yellow-500/15 text-white'
+                            : 'border-[#27272A] bg-[#18181B] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                        }`}
+                      >
+                        <span style={{ color: opt.color }}>{renderSocialBrandIcon(opt.id, 'h-4 w-4')}</span>
+                        <span className="truncate w-full text-[10px] font-medium">{opt.id}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs text-zinc-400">Título del botón</label>

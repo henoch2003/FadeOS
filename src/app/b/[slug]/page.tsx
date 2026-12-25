@@ -5,6 +5,7 @@ import {
   Scissors,
   Calendar,
   ShoppingBag,
+  Award,
   Sparkles,
   Instagram,
   Facebook,
@@ -28,6 +29,7 @@ import {
 import type { TenantModules } from '@/lib/modules';
 import { DEFAULT_THEME, hexToRgba, type TenantTheme } from '@/lib/theme';
 import InstallAppButton from '@/components/InstallAppButton';
+import { renderSocialBrandIcon } from '@/lib/socialIcons';
 
 interface PublicData {
   tenant: {
@@ -141,13 +143,7 @@ function getNext14Days() {
 }
 
 function socialIcon(platform: string) {
-  const p = platform.toLowerCase();
-  if (p.includes('insta')) return <Instagram className="h-5 w-5" />;
-  if (p.includes('face')) return <Facebook className="h-5 w-5" />;
-  if (p.includes('you')) return <Youtube className="h-5 w-5" />;
-  if (p.includes('map')) return <MapPin className="h-5 w-5" />;
-  if (p.includes('whats')) return <MessageCircle className="h-5 w-5" />;
-  return <Globe className="h-5 w-5" />;
+  return renderSocialBrandIcon(platform, 'h-5 w-5');
 }
 
 export default function PublicBarbershopPage({ params }: { params: { slug: string } }) {
@@ -207,6 +203,57 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       active = false;
     };
   }, [params.slug]);
+
+  // Sync internal view/step/cart with browser History API so mobile Back button navigates inside the app
+  const isPoppingRef = React.useRef(false);
+  const historyInitRef = React.useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !data) return;
+    if (!historyInitRef.current) {
+      historyInitRef.current = true;
+      window.history.replaceState(
+        { fadeosInternal: true, view, step, cartOpen },
+        '',
+        window.location.pathname + window.location.search
+      );
+      return;
+    }
+    if (isPoppingRef.current) {
+      isPoppingRef.current = false;
+      return;
+    }
+    const cur = window.history.state;
+    if (
+      !cur ||
+      !cur.fadeosInternal ||
+      cur.view !== view ||
+      cur.step !== step ||
+      Boolean(cur.cartOpen) !== cartOpen
+    ) {
+      window.history.pushState(
+        { fadeosInternal: true, view, step, cartOpen },
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+  }, [data, view, step, cartOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = (ev: PopStateEvent) => {
+      const st = ev.state;
+      if (st && st.fadeosInternal) {
+        isPoppingRef.current = true;
+        setView(st.view || 'perfil');
+        setStep(st.step || 1);
+        setCartOpen(Boolean(st.cartOpen));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const currentBarber = data?.barbers?.[barberIdx] || null;
   const currentService = data?.services?.find((s) => s.id === selectedServiceId) || data?.services?.[0] || null;
@@ -374,7 +421,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   })();
 
   return (
-    <div className="min-h-screen bg-[#050505] text-zinc-100 selection:bg-[#d9aa4f] selection:text-black">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#050505] text-zinc-100 selection:bg-[#d9aa4f] selection:text-black">
       <style>{`
         @keyframes bfRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes bfSwapImg { from { opacity: 0; transform: scale(1.07); } to { opacity: 1; transform: scale(1); } }
@@ -391,31 +438,42 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
 
       {/* Top floating bar when not on Perfil */}
       {view !== 'perfil' && (
-        <header className="sticky top-0 z-30 border-b border-[#d9aa4f]/20 bg-[#050505]/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-            <button
-              type="button"
-              onClick={() => {
-                setView(mods.perfilComercial ? 'perfil' : view);
-                setActiveCategory('Todos');
-                setSearchTerm('');
-              }}
-              className="flex items-center gap-2.5 text-left cursor-pointer"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#f3d48b] to-[#c99636] text-black font-black shadow-lg shadow-[#d9aa4f]/25">
-                {tenant.logoUrl ? (
-                  <img src={tenant.logoUrl} alt={tenant.name} className="h-9 w-9 rounded-xl object-cover" />
-                ) : (
-                  <Scissors className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white leading-tight">{tenant.name}</p>
-                <p className="text-[11px] text-[#d9aa4f]">{tenant.city}</p>
-              </div>
-            </button>
+        <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-[#d9aa4f]/20 bg-[#050505]/95 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setView(mods.perfilComercial ? 'perfil' : view);
+                  setActiveCategory('Todos');
+                  setSearchTerm('');
+                }}
+                className="flex min-w-0 items-center gap-2.5 text-left cursor-pointer"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#f3d48b] to-[#c99636] text-black font-black shadow-lg shadow-[#d9aa4f]/25 sm:h-9 sm:w-9">
+                  {tenant.logoUrl ? (
+                    <img src={tenant.logoUrl} alt={tenant.name} className="h-8 w-8 rounded-xl object-cover sm:h-9 sm:w-9" />
+                  ) : (
+                    <Scissors className="h-4 w-4" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-white leading-tight">{tenant.name}</p>
+                  <p className="truncate text-[11px] text-[#d9aa4f]">{tenant.city}</p>
+                </div>
+              </button>
+              {mods.perfilComercial && (
+                <button
+                  type="button"
+                  onClick={() => setView('perfil')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/10 sm:hidden"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Volver
+                </button>
+              )}
+            </div>
 
-            <nav className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 p-1">
+            <nav className="bf-no-scroll flex w-full items-center justify-between gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/5 p-1 sm:w-auto sm:justify-start">
               {mods.perfilComercial && (
                 <button
                   type="button"
@@ -477,7 +535,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       {/* ===================================================================== */}
       {view === 'perfil' && (
         <main
-          className="relative min-h-screen overflow-hidden px-3 py-8 md:py-12"
+          className="relative min-h-screen w-full max-w-full overflow-x-clip px-3 py-6 md:py-12"
           style={{
             backgroundColor: theme.bgColor,
             color: isLight ? '#0F172A' : '#F8FAFC',
@@ -789,6 +847,38 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   </button>
                 )}
 
+                {mods.fidelizacion && (
+                  <a
+                    href={`/b/${tenant.slug}/fidelizacion`}
+                    style={{
+                      animationDelay: '215ms',
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.14)'
+                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.86)'
+                        : hexToRgba(theme.bgColor, 0.65),
+                      color: isLight ? '#0F172A' : '#FFFFFF',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 16px -5px ${hexToRgba(accent, 0.45)}`
+                        : isPro
+                          ? '0 8px 18px -10px rgba(15, 23, 42, 0.2)'
+                          : undefined,
+                    }}
+                    className="bf-rise flex min-h-[60px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985]"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      <Award className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-bold tracking-wide">Tarjeta de Sellos VIP</span>
+                      <span className="block text-[11px] opacity-70">Acumula sellos y gana cortes gratis</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-70" />
+                  </a>
+                )}
+
                 {socials.map((s, idx) => (
                   <a
                     key={s.id}
@@ -899,7 +989,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       {/* ===================================================================== */}
       {view === 'reservas' && mods.reservas && (
         <main
-          className="min-h-[calc(100vh-61px)] px-4 pb-14 pt-4"
+          className="min-h-[calc(100vh-61px)] w-full max-w-full overflow-x-clip px-3 pb-14 pt-4 sm:px-4"
           style={{
             background:
               'linear-gradient(180deg, rgba(217,170,79,0.22) 0%, rgba(18,18,21,0.95) 260px, #0B0B0D 620px)',
