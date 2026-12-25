@@ -18,6 +18,9 @@ import {
   Globe,
   X,
   Pencil,
+  Trash2,
+  LogIn,
+  Camera,
 } from 'lucide-react';
 import {
   BASIC_MODULES,
@@ -103,6 +106,9 @@ export default function SuperAdminPage() {
     seoDescription: '',
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingTenant, setDeletingTenant] = useState<TenantRow | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [enteringId, setEnteringId] = useState<string | null>(null);
 
   async function loadAll(keyToUse: string) {
     setLoading(true);
@@ -279,6 +285,79 @@ export default function SuperAdminPage() {
     }
   }
 
+  async function handleQuickLogoUpload(file: File) {
+    await uploadImage(file, 'quick-logo', async (url) => {
+      const updated = { ...platform, logoUrl: url };
+      setPlatform(updated);
+      try {
+        const res = await fetch('/api/superadmin/platform', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-superadmin-key': adminKey.trim(),
+          },
+          body: JSON.stringify(updated),
+        });
+        if (res.ok) {
+          setNotice('✅ Logo de tu SaaS actualizado en Super-Admin, Login y Panel.');
+        }
+      } catch {
+        setError('Se subió la imagen pero no se pudo guardar.');
+      }
+    });
+  }
+
+  async function handleDirectAccess(t: TenantRow) {
+    setEnteringId(t.id);
+    setError('');
+    try {
+      const res = await fetch('/api/superadmin/impersonate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-superadmin-key': adminKey.trim(),
+        },
+        body: JSON.stringify({ tenantId: t.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo entrar al sistema.');
+        return;
+      }
+      window.open(data.redirectUrl || '/', '_blank', 'noopener,noreferrer');
+    } catch {
+      setError('Error de conexión al abrir el sistema.');
+    } finally {
+      setEnteringId(null);
+    }
+  }
+
+  async function handleDeleteTenant() {
+    if (!deletingTenant) return;
+    setDeletingBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/superadmin/tenants?id=${encodeURIComponent(deletingTenant.id)}`, {
+        method: 'DELETE',
+        headers: { 'x-superadmin-key': adminKey.trim() },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo eliminar el sistema.');
+        return;
+      }
+      const deletedName = deletingTenant.name;
+      setDeletingTenant(null);
+      setNotice(`🗑️ Sistema "${deletedName}" eliminado permanentemente.`);
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al eliminar el sistema.');
+    } finally {
+      setDeletingBusy(false);
+    }
+  }
+
   async function toggleTenantStatus(t: TenantRow) {
     setSavingId(t.id);
     try {
@@ -390,17 +469,32 @@ export default function SuperAdminPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#27272A] pb-6">
           <div className="flex items-center gap-3">
-            {platform.logoUrl ? (
-              <img
-                src={platform.logoUrl}
-                alt={platform.siteName}
-                className="h-11 w-11 rounded-xl object-cover border border-yellow-500/50"
-              />
-            ) : (
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
+            <label
+              title="Haz clic para cambiar el logo de tu SaaS"
+              className="group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-yellow-500/50 bg-[#EAB308] text-zinc-950"
+            >
+              {platform.logoUrl ? (
+                <img
+                  src={platform.logoUrl}
+                  alt={platform.siteName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
                 <ShieldCheck className="h-6 w-6" />
-              </div>
-            )}
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-black/65 opacity-0 transition-opacity group-hover:opacity-100 text-yellow-300">
+                <Camera className="h-4 w-4" />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleQuickLogoUpload(f);
+                }}
+              />
+            </label>
             <div>
               <h1 className="text-xl font-bold text-white">
                 Super-Admin · {platform.siteName || 'FadeOS'}
@@ -814,23 +908,40 @@ export default function SuperAdminPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
+                      disabled={enteringId === t.id}
+                      onClick={() => handleDirectAccess(t)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-zinc-950 cursor-pointer"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      {enteringId === t.id ? 'Entrando...' : 'Entrar al Sistema'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditModal(t)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-1.5 text-xs font-medium text-yellow-300 hover:bg-yellow-500/20 cursor-pointer"
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      Foto y SEO del link
+                      Foto y SEO
                     </button>
                     <button
                       type="button"
                       onClick={() => toggleTenantStatus(t)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                         t.is_active
-                          ? 'border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20'
-                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
                       }`}
                     >
                       <Power className="h-3.5 w-3.5" />
                       {t.is_active ? 'Suspender' : 'Reactivar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingTenant(t)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/25 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Eliminar
                     </button>
                   </div>
                 </div>
@@ -871,6 +982,43 @@ export default function SuperAdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal: Confirm Permanent Delete */}
+      {deletingTenant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-red-500/40 bg-[#18181B] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Eliminar sistema permanentemente</h3>
+                <p className="text-xs text-zinc-400">{deletingTenant.name} (/b/{deletingTenant.slug})</p>
+              </div>
+            </div>
+            <p className="text-sm text-zinc-300">
+              Se eliminarán la barbería, sus usuarios, reservas, cortes, productos y facturas de Neon. Esta acción no se puede deshacer.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeletingTenant(null)}
+                className="rounded-lg border border-[#27272A] bg-[#121215] px-4 py-2 text-xs text-zinc-300 hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={handleDeleteTenant}
+                className="rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                {deletingBusy ? 'Eliminando...' : 'Sí, eliminar sistema'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Edit Tenant Profile Photo & SEO Link Preview */}
       {editingTenant && (

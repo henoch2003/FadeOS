@@ -145,8 +145,10 @@ export async function ensureDbReady() {
       tone TEXT NOT NULL DEFAULT 'Amigable',
       welcome_message TEXT NOT NULL DEFAULT '',
       capabilities_json JSONB NOT NULL DEFAULT '{"answerPrices":true,"bookAppointments":true,"sendReminders":true,"handoffHuman":true}'::jsonb,
+      demo_seeded BOOLEAN NOT NULL DEFAULT FALSE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+    await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS demo_seeded BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`CREATE TABLE IF NOT EXISTS marketing_campaigns (
       id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -171,6 +173,7 @@ export async function ensureDbReady() {
     await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS seo_title TEXT NOT NULL DEFAULT ''`;
     await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS seo_description TEXT NOT NULL DEFAULT ''`;
     await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS og_image_url TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS theme_json JSONB NOT NULL DEFAULT '{"preset":"oro-negro","accentColor":"#D9AA4F","bgColor":"#070709","bgImageUrl":"","bgBlur":16,"bgOverlay":74,"textColor":"#F7F3E8","surfaceMode":"dark"}'::jsonb`;
     await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
     await sql`CREATE TABLE IF NOT EXISTS platform_settings (
       id TEXT PRIMARY KEY DEFAULT 'main',
@@ -187,10 +190,13 @@ export async function ensureDbReady() {
       ON CONFLICT (id) DO NOTHING
     `;
 
-    // Seed initial demo tenant if database is empty
+    // Seed initial demo tenant only once (never re-seed after founder deletes demos)
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;
-    if (existingTenants.length === 0) {
+    const seededRow = await sql`SELECT demo_seeded FROM platform_settings WHERE id = 'main' LIMIT 1`;
+    const alreadySeeded = Boolean(seededRow[0]?.demo_seeded);
+    if (existingTenants.length === 0 && !alreadySeeded) {
       await seedInitialTenant(sql);
+      await sql`UPDATE platform_settings SET demo_seeded = TRUE WHERE id = 'main'`;
     }
     initialized = true;
   })();

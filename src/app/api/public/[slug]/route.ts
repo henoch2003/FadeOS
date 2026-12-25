@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { dispatchN8nEvent } from '@/lib/n8n';
 import { normalizeModules } from '@/lib/modules';
+import { normalizeTheme } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
   }
   const sql = await ensureDbReady();
   const tRows = await sql`
-    SELECT id, slug, name, city, plan, modules_json, tagline, logo_url, banner_url, whatsapp_phone
+    SELECT id, slug, name, city, plan, modules_json, theme_json, tagline, logo_url, banner_url, whatsapp_phone
     FROM tenants
     WHERE slug = ${slug} AND is_active = TRUE
     LIMIT 1
@@ -20,6 +21,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
   if (!tRows.length) return NextResponse.json({ error: 'Barbería no encontrada.' }, { status: 404 });
   const t = tRows[0];
   const modules = normalizeModules(t.modules_json);
+  const theme = normalizeTheme(t.theme_json);
 
   const [services, products, socials, barbers, agentRows, takenRows] = await Promise.all([
     sql`SELECT id, name, category, price, duration_min, description, popular, image_url FROM services WHERE tenant_id = ${t.id} AND active = TRUE ORDER BY popular DESC, name ASC`,
@@ -42,6 +44,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
       bannerUrl: t.banner_url || '',
       whatsappPhone: t.whatsapp_phone || '',
       modules,
+      theme,
     },
     info: agentRows[0] || null,
     services: services.map((s) => ({

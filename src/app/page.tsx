@@ -2,11 +2,13 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
+import ThemeDesigner from '@/components/ThemeDesigner';
 import {
   LayoutDashboard,
   CalendarDays,
   Calendar,
   Scissors,
+  Palette,
   ShoppingBag,
   Share2,
   Users,
@@ -78,6 +80,7 @@ type NavSection =
   | 'catalogo'
   | 'tienda'
   | 'redes'
+  | 'diseno'
   | 'equipo'
   | 'facturacion'
   | 'clientes'
@@ -668,6 +671,10 @@ export default function App() {
   const [registerName, setRegisterName] = useState('');
   const [registerShop, setRegisterShop] = useState('');
   const [currentUser, setCurrentUser] = useState({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño' });
+  const [platformBrand, setPlatformBrand] = useState<{ siteName: string; logoUrl: string }>({
+    siteName: 'FadeOS',
+    logoUrl: '',
+  });
 
   // Multi-barbershop tenant state
   const [tenants, setTenants] = useState<BarbershopTenant[]>(TENANTS);
@@ -821,6 +828,20 @@ export default function App() {
 
 
   // Sync authenticated session & Neon PostgreSQL data on mount / tenant switch
+  useEffect(() => {
+    fetch('/api/platform')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.siteName || d?.logoUrl) {
+          setPlatformBrand({
+            siteName: d.siteName || 'FadeOS',
+            logoUrl: d.logoUrl || '',
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetch('/api/auth/me')
@@ -1355,10 +1376,18 @@ export default function App() {
       <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex items-center justify-center p-4 font-sans">
         <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-8 shadow-2xl shadow-black/60">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-yellow-500 text-zinc-950 shadow-lg shadow-yellow-500/20">
-              <Scissors className="h-7 w-7" />
-            </div>
-            <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">BarberFlow</h1>
+            {platformBrand.logoUrl ? (
+              <img
+                src={platformBrand.logoUrl}
+                alt={platformBrand.siteName}
+                className="h-16 w-16 rounded-2xl object-cover border-2 border-yellow-500/60 shadow-lg shadow-yellow-500/20"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-yellow-500 text-zinc-950 shadow-lg shadow-yellow-500/20">
+                <Scissors className="h-7 w-7" />
+              </div>
+            )}
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">{platformBrand.siteName}</h1>
             <p className="mt-1 text-sm text-zinc-400">Sistema de gestión profesional</p>
           </div>
 
@@ -1412,6 +1441,7 @@ export default function App() {
     { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors, enabled: tenantModules.catalogo },
     { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '', enabled: tenantModules.tienda },
     { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
+    { id: 'diseno', label: 'Diseño y Colores', icon: Palette, enabled: true },
     { id: 'equipo', label: 'Equipo', icon: Users, enabled: tenantModules.equipo },
     { id: 'facturacion', label: 'Facturación', icon: Receipt, enabled: tenantModules.facturacion },
     { id: 'clientes', label: 'Clientes', icon: UserCheck, enabled: tenantModules.clientes },
@@ -1475,11 +1505,19 @@ export default function App() {
         {/* Brand */}
         <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
-              <Scissors className="h-5 w-5" />
-            </div>
+            {platformBrand.logoUrl ? (
+              <img
+                src={platformBrand.logoUrl}
+                alt={platformBrand.siteName}
+                className="h-9 w-9 rounded-xl object-cover border border-yellow-500/50"
+              />
+            ) : (
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
+                <Scissors className="h-5 w-5" />
+              </div>
+            )}
             <div>
-              <p className="text-base font-bold leading-none text-white">BarberFlow</p>
+              <p className="text-base font-bold leading-none text-white">{platformBrand.siteName}</p>
               <p className="mt-1 text-[11px] text-zinc-400">SaaS Multi-Barbería</p>
             </div>
           </div>
@@ -2306,6 +2344,14 @@ export default function App() {
           {/* ============================================================== */}
           {/* 6. REDES SOCIALES (LINK HUB ADMINISTRABLE)                     */}
           {/* ============================================================== */}
+          {section === 'diseno' && (
+            <ThemeDesigner
+              shopName={activeTenant.name}
+              slug={activeTenant.slug}
+              onToast={pushToast}
+            />
+          )}
+
           {section === 'redes' && (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
               <div className="xl:col-span-2 space-y-4">

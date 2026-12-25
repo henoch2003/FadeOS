@@ -26,6 +26,7 @@ import {
   Share2,
 } from 'lucide-react';
 import type { TenantModules } from '@/lib/modules';
+import { DEFAULT_THEME, hexToRgba, type TenantTheme } from '@/lib/theme';
 
 interface PublicData {
   tenant: {
@@ -39,6 +40,7 @@ interface PublicData {
     bannerUrl: string;
     whatsappPhone: string;
     modules: TenantModules;
+    theme?: TenantTheme;
   };
   info: {
     address: string;
@@ -343,6 +345,11 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
 
   const { tenant, info, services, products, socials, barbers } = data;
   const mods = tenant.modules;
+  const theme: TenantTheme = tenant.theme || DEFAULT_THEME;
+  const accent = theme.accentColor || '#D9AA4F';
+  const isLight = theme.surfaceMode === 'light';
+  const isPro = theme.preset === 'barber-pro';
+  const isKing = theme.preset === 'barber-king';
 
   const cutCategories = ['Todos', ...Array.from(new Set(services.map((s) => s.category)))];
   const prodCategories = ['Todos', ...Array.from(new Set(products.map((p) => p.category)))];
@@ -465,160 +472,419 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       )}
 
       {/* ===================================================================== */}
-      {/* 1. PERFIL COMERCIAL ORO-NEGRO (Adaptado 100% a Barbería)               */}
+      {/* 1. PERFIL COMERCIAL (3 Plantillas Fieles + Fondo Mate Borroso)         */}
       {/* ===================================================================== */}
       {view === 'perfil' && (
         <main
-          className="min-h-screen px-4 py-10 md:py-14"
+          className="relative min-h-screen overflow-hidden px-3 py-8 md:py-12"
           style={{
-            background:
-              'radial-gradient(80% 36% at 50% 0, rgba(217,170,79,0.16), transparent 70%), #050505',
+            backgroundColor: theme.bgColor,
+            color: isLight ? '#0F172A' : '#F8FAFC',
           }}
         >
-          <div className="mx-auto flex max-w-[560px] flex-col items-center text-center">
-            {tenant.bannerUrl ? (
-              <div className="relative w-full overflow-hidden rounded-3xl border border-[#d9aa4f]/40 shadow-2xl shadow-[#d9aa4f]/10">
-                <img src={tenant.bannerUrl} alt={tenant.name} className="max-h-72 w-full object-cover" />
-              </div>
-            ) : (
-              <div className="relative">
-                {tenant.logoUrl ? (
-                  <img
-                    src={tenant.logoUrl}
-                    alt={tenant.name}
-                    className="h-36 w-36 rounded-full border-2 border-[#d9aa4f] bg-[#050505] p-1.5 object-cover shadow-[0_14px_34px_-12px_rgba(217,170,79,0.55)]"
-                  />
-                ) : (
-                  <div className="flex h-36 w-36 items-center justify-center rounded-full border-2 border-[#d9aa4f] bg-[#0B0B0D] text-[#d9aa4f] shadow-[0_14px_34px_-12px_rgba(217,170,79,0.55)]">
-                    <Scissors className="h-14 w-14" />
-                  </div>
-                )}
-              </div>
+          {/* Changeable Matte Blurred Background Layer */}
+          {theme.bgImageUrl && (
+            <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+              <img
+                src={theme.bgImageUrl}
+                alt=""
+                className="h-full w-full object-cover"
+                style={{
+                  filter: `blur(${theme.bgBlur}px) saturate(1.04)`,
+                  transform: 'scale(1.14)',
+                }}
+              />
+            </div>
+          )}
+          <div
+            className="pointer-events-none fixed inset-0 z-0"
+            style={{
+              background: theme.bgImageUrl
+                ? `radial-gradient(90% 42% at 50% 0, ${hexToRgba(accent, isLight ? 0.14 : 0.2)}, transparent 72%), ${hexToRgba(theme.bgColor, theme.bgOverlay / 100)}`
+                : `radial-gradient(90% 42% at 50% 0, ${hexToRgba(accent, isLight ? 0.14 : 0.22)}, transparent 70%), ${theme.bgColor}`,
+              backdropFilter: theme.bgImageUrl ? 'blur(4px)' : undefined,
+            }}
+          />
+
+          {/* Main Template Card */}
+          <div
+            className="relative z-10 mx-auto flex max-w-[440px] flex-col items-center overflow-hidden rounded-[30px] text-center"
+            style={{
+              border: isPro
+                ? '1.5px solid rgba(15, 23, 42, 0.12)'
+                : `2px solid ${hexToRgba(accent, isKing ? 0.8 : 0.72)}`,
+              backgroundColor: isLight
+                ? hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.72 : 0.92)
+                : hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.58 : 0.84),
+              backdropFilter: 'blur(20px)',
+              boxShadow: isKing
+                ? `0 0 42px -6px ${hexToRgba(accent, 0.45)}, inset 0 0 28px -12px ${hexToRgba(accent, 0.28)}`
+                : isPro
+                  ? '0 24px 55px -20px rgba(15, 23, 42, 0.26)'
+                  : `0 24px 55px -18px ${hexToRgba(accent, 0.28)}`,
+            }}
+          >
+            {/* TEMPLATE 1 (Oro Negro): Top-left vertical gold-black barber stripe */}
+            {theme.preset === 'oro-negro' && (
+              <div
+                className="pointer-events-none absolute left-0 top-0 h-56 w-5 opacity-85"
+                style={{
+                  background: `repeating-linear-gradient(-45deg, ${accent} 0 10px, #09090b 10px 20px)`,
+                  borderRight: `1px solid ${hexToRgba(accent, 0.5)}`,
+                }}
+              />
             )}
 
-            <h1 className="mt-5 font-serif text-4xl md:text-5xl font-semibold tracking-tight text-[#d9aa4f] bf-rise">
-              {tenant.name}
-            </h1>
-            <p className="mt-1.5 text-xs uppercase tracking-[0.22em] text-[#a37d35] bf-rise">
-              {tenant.city} {info?.open_time ? `· ${info.open_time} - ${info.close_time}` : ''}
-            </p>
-            <p className="mt-3 max-w-md text-sm text-[#ecdcb2]/85 bf-rise">
-              {info?.description || tenant.tagline}
-            </p>
+            {/* TEMPLATE 2 (Barber Pro): Top-left diagonal tricolor barber-pole corner */}
+            {isPro && (
+              <div
+                className="pointer-events-none absolute -left-14 top-4 h-7 w-48 -rotate-45 shadow-sm"
+                style={{
+                  background:
+                    'repeating-linear-gradient(90deg, #DC2626 0 18px, #FFFFFF 18px 34px, #1E3A8A 34px 52px, #FFFFFF 52px 68px)',
+                }}
+              />
+            )}
 
-            {/* Golden social icon circles */}
-            {socials.length > 0 && (
-              <div className="mt-5 flex flex-wrap justify-center gap-3 bf-rise">
-                {socials.map((s) => (
+            {/* TEMPLATE 3 (Barber King): Top-right subtle neon barber-pole strip */}
+            {isKing && (
+              <div
+                className="pointer-events-none absolute right-0 top-0 h-52 w-4 opacity-80"
+                style={{
+                  background:
+                    'repeating-linear-gradient(-45deg, #DC2626 0 10px, #FFFFFF 10px 18px, #0EA5E9 18px 28px, #FFFFFF 28px 36px)',
+                  boxShadow: `0 0 16px ${hexToRgba(accent, 0.5)}`,
+                }}
+              />
+            )}
+
+            <div className="relative z-10 flex w-full flex-col items-center px-6 pt-8 pb-6">
+              {/* Hero Logo / Banner */}
+              {tenant.bannerUrl ? (
+                <div
+                  className="relative w-full overflow-hidden rounded-2xl shadow-lg"
+                  style={{ border: `1.5px solid ${hexToRgba(accent, isPro ? 0.2 : 0.45)}` }}
+                >
+                  <img src={tenant.bannerUrl} alt={tenant.name} className="max-h-52 w-full object-cover" />
+                </div>
+              ) : (
+                <div className="relative">
+                  {tenant.logoUrl ? (
+                    <img
+                      src={tenant.logoUrl}
+                      alt={tenant.name}
+                      className="h-32 w-32 rounded-full object-cover p-1"
+                      style={{
+                        border: `2.5px solid ${accent}`,
+                        backgroundColor: isLight ? '#FFFFFF' : '#070709',
+                        boxShadow: isKing
+                          ? `0 0 28px ${hexToRgba(accent, 0.55)}`
+                          : `0 14px 32px -10px ${hexToRgba(accent, 0.5)}`,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="flex h-32 w-32 items-center justify-center rounded-full"
+                      style={{
+                        border: `2.5px solid ${accent}`,
+                        backgroundColor: isLight ? '#FFFFFF' : '#0B0B0D',
+                        color: accent,
+                        boxShadow: isKing
+                          ? `0 0 28px ${hexToRgba(accent, 0.55)}`
+                          : `0 14px 32px -10px ${hexToRgba(accent, 0.5)}`,
+                      }}
+                    >
+                      <Scissors className="h-12 w-12" />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Template-specific script tagline accent */}
+              <p
+                className="mt-3 font-serif italic text-base bf-rise"
+                style={{
+                  color: isPro ? '#0F172A' : accent,
+                  textShadow: isKing ? `0 0 14px ${hexToRgba(accent, 0.85)}` : undefined,
+                }}
+              >
+                {tenant.tagline}
+              </p>
+              {isPro && (
+                <div className="mt-1 h-1 w-28 rounded-full bg-red-600/90" />
+              )}
+
+              {/* Shop Title */}
+              <h1
+                className={`mt-3 text-3xl font-extrabold tracking-tight bf-rise ${
+                  theme.preset === 'oro-negro' ? 'font-serif' : 'font-sans'
+                }`}
+                style={{
+                  color: theme.preset === 'oro-negro' ? accent : isLight ? '#0F172A' : '#FFFFFF',
+                }}
+              >
+                {tenant.name}
+              </h1>
+
+              {/* Spaced subtitle */}
+              <p
+                className="mt-1 text-[11px] font-bold uppercase tracking-[0.26em] bf-rise"
+                style={{
+                  color: isLight ? '#334155' : hexToRgba(accent, 0.88),
+                }}
+              >
+                CORTE · BARBA · ESTILO
+              </p>
+
+              {/* Description */}
+              <p
+                className="mt-2.5 max-w-xs text-xs leading-relaxed bf-rise"
+                style={{
+                  color: isLight ? '#334155' : 'rgba(241, 245, 249, 0.84)',
+                }}
+              >
+                {info?.description || `${tenant.city}${info?.open_time ? ` · ${info.open_time} - ${info.close_time}` : ''}`}
+              </p>
+
+              {/* Social Circles Row */}
+              {socials.length > 0 && (
+                <div className="mt-5 flex flex-wrap justify-center gap-3 bf-rise">
+                  {socials.map((s) => (
+                    <a
+                      key={s.id}
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={s.label}
+                      className="flex h-10 w-10 items-center justify-center rounded-full transition-all hover:-translate-y-0.5"
+                      style={
+                        isPro
+                          ? {
+                              backgroundColor: accent,
+                              color: '#FFFFFF',
+                              boxShadow: '0 6px 14px -5px rgba(15, 23, 42, 0.45)',
+                            }
+                          : {
+                              border: `1.5px solid ${hexToRgba(accent, isKing ? 0.85 : 0.72)}`,
+                              backgroundColor: hexToRgba(theme.bgColor, 0.55),
+                              color: isKing ? '#FFFFFF' : accent,
+                              boxShadow: isKing ? `0 0 14px ${hexToRgba(accent, 0.45)}` : undefined,
+                            }
+                      }
+                    >
+                      {socialIcon(s.platform)}
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              {/* Pill Buttons (Exact 3 Template Styles + Matte Glass) */}
+              <div className="mt-6 flex w-full flex-col gap-3">
+                {mods.reservas && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView('reservas');
+                      setStep(1);
+                    }}
+                    style={{
+                      animationDelay: '60ms',
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.14)'
+                        : `1.5px solid ${accent}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.88)'
+                        : hexToRgba(theme.bgColor, 0.68),
+                      color: isLight ? '#0F172A' : '#FFFFFF',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 18px -4px ${hexToRgba(accent, 0.55)}`
+                        : isPro
+                          ? '0 8px 20px -10px rgba(15, 23, 42, 0.25)'
+                          : `0 8px 20px -10px ${hexToRgba(accent, 0.35)}`,
+                    }}
+                    className="bf-rise flex min-h-[60px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985] cursor-pointer"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      <Calendar className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-bold tracking-wide">Reservar Cita</span>
+                      <span className="block text-[11px] opacity-70">Agenda tu corte fácilmente</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-70" />
+                  </button>
+                )}
+
+                {mods.catalogo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView('catalogo');
+                      setActiveCategory('Todos');
+                    }}
+                    style={{
+                      animationDelay: '120ms',
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.14)'
+                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.86)'
+                        : hexToRgba(theme.bgColor, 0.65),
+                      color: isLight ? '#0F172A' : '#FFFFFF',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 16px -5px ${hexToRgba(accent, 0.45)}`
+                        : isPro
+                          ? '0 8px 18px -10px rgba(15, 23, 42, 0.2)'
+                          : undefined,
+                    }}
+                    className="bf-rise flex min-h-[60px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985] cursor-pointer"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      <Scissors className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-bold tracking-wide">Nuestros Servicios</span>
+                      <span className="block text-[11px] opacity-70">{services.length} cortes, barba y estilos</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-70" />
+                  </button>
+                )}
+
+                {mods.tienda && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView('tienda');
+                      setActiveCategory('Todos');
+                    }}
+                    style={{
+                      animationDelay: '180ms',
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.14)'
+                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.86)'
+                        : hexToRgba(theme.bgColor, 0.65),
+                      color: isLight ? '#0F172A' : '#FFFFFF',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 16px -5px ${hexToRgba(accent, 0.45)}`
+                        : isPro
+                          ? '0 8px 18px -10px rgba(15, 23, 42, 0.2)'
+                          : undefined,
+                    }}
+                    className="bf-rise flex min-h-[60px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985] cursor-pointer"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      <ShoppingBag className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-bold tracking-wide">Tienda Online</span>
+                      <span className="block text-[11px] opacity-70">Pomadas, aceites y productos ({products.length})</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-70" />
+                  </button>
+                )}
+
+                {socials.map((s, idx) => (
                   <a
                     key={s.id}
                     href={s.url}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={s.label}
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d9aa4f]/50 text-[#d9aa4f] transition-all hover:-translate-y-0.5 hover:border-[#f3d48b] hover:bg-[#d9aa4f]/10 hover:text-[#f3d48b]"
+                    style={{
+                      animationDelay: `${230 + idx * 55}ms`,
+                      border: isPro
+                        ? '1px solid rgba(15, 23, 42, 0.12)'
+                        : `1.5px solid ${hexToRgba(accent, 0.6)}`,
+                      backgroundColor: isPro
+                        ? 'rgba(255, 255, 255, 0.8)'
+                        : hexToRgba(theme.bgColor, 0.56),
+                      color: isLight ? '#0F172A' : '#F8FAFC',
+                      backdropFilter: 'blur(14px)',
+                      boxShadow: isKing
+                        ? `0 0 14px -6px ${hexToRgba(accent, 0.4)}`
+                        : isPro
+                          ? '0 6px 14px -10px rgba(15, 23, 42, 0.18)'
+                          : undefined,
+                    }}
+                    className="bf-rise flex min-h-[56px] w-full items-center rounded-full px-5 transition-all hover:scale-[1.01] active:scale-[0.985]"
                   >
-                    {socialIcon(s.platform)}
+                    <span className="flex h-9 w-9 items-center justify-center" style={{ color: accent }}>
+                      {socialIcon(s.platform)}
+                    </span>
+                    <span className="flex-1 text-center">
+                      <span className="block text-sm font-semibold">{s.label}</span>
+                      {s.handle && <span className="block text-[11px] opacity-65">{s.handle}</span>}
+                    </span>
+                    <ChevronRight className="h-4 w-4 opacity-60" />
                   </a>
                 ))}
               </div>
-            )}
 
-            {/* Golden pill buttons */}
-            <div className="mt-7 flex w-full flex-col gap-3.5">
-              {mods.reservas && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setView('reservas');
-                    setStep(1);
-                  }}
-                  style={{ animationDelay: '60ms' }}
-                  className="bf-rise flex min-h-[64px] w-full items-center rounded-full border border-[#d9aa4f] bg-gradient-to-b from-[#f3d48b] to-[#d9aa4f] px-5 text-[#1a1304] shadow-[0_12px_26px_-12px_rgba(217,170,79,0.7)] transition-all hover:brightness-105 active:scale-[0.985] cursor-pointer"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center">
-                    <Calendar className="h-6 w-6" />
-                  </span>
-                  <span className="flex-1 text-center">
-                    <span className="block text-base font-extrabold tracking-wide">Reservar Cita Online</span>
-                    <span className="block text-xs font-medium opacity-80">Elige barbero, corte y horario en segundos</span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 opacity-70" />
-                </button>
+              {info?.address && (
+                <p className="mt-5 flex items-center gap-1.5 text-[11px] opacity-75">
+                  <MapPin className="h-3.5 w-3.5" style={{ color: accent }} /> {info.address}
+                </p>
               )}
-
-              {mods.catalogo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setView('catalogo');
-                    setActiveCategory('Todos');
-                  }}
-                  style={{ animationDelay: '130ms' }}
-                  className="bf-rise flex min-h-[62px] w-full items-center rounded-full border border-[#d9aa4f] bg-[#d9aa4f]/[0.06] px-5 text-[#f3d48b] transition-all hover:bg-[#d9aa4f]/[0.14] hover:shadow-[0_0_20px_rgba(217,170,79,0.28)] active:scale-[0.985] cursor-pointer"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center text-[#d9aa4f]">
-                    <Scissors className="h-6 w-6" />
-                  </span>
-                  <span className="flex-1 text-center">
-                    <span className="block text-base font-semibold tracking-wide">Catálogo de Cortes y Servicios</span>
-                    <span className="block text-xs text-[#a37d35]">{services.length} estilos con fotos y precios</span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 text-[#a37d35]" />
-                </button>
-              )}
-
-              {mods.tienda && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setView('tienda');
-                    setActiveCategory('Todos');
-                  }}
-                  style={{ animationDelay: '200ms' }}
-                  className="bf-rise flex min-h-[62px] w-full items-center rounded-full border border-[#d9aa4f] bg-[#d9aa4f]/[0.06] px-5 text-[#f3d48b] transition-all hover:bg-[#d9aa4f]/[0.14] hover:shadow-[0_0_20px_rgba(217,170,79,0.28)] active:scale-[0.985] cursor-pointer"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center text-[#d9aa4f]">
-                    <ShoppingBag className="h-6 w-6" />
-                  </span>
-                  <span className="flex-1 text-center">
-                    <span className="block text-base font-semibold tracking-wide">Tienda Online de Barbería</span>
-                    <span className="block text-xs text-[#a37d35]">Pomadas, aceites y accesorios ({products.length})</span>
-                  </span>
-                  <ChevronRight className="h-5 w-5 text-[#a37d35]" />
-                </button>
-              )}
-
-              {socials.map((s, idx) => (
-                <a
-                  key={s.id}
-                  href={s.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ animationDelay: `${260 + idx * 60}ms` }}
-                  className="bf-rise flex min-h-[58px] w-full items-center rounded-full border border-[#d9aa4f]/55 bg-[#d9aa4f]/[0.03] px-5 text-[#ecdcb2] transition-all hover:border-[#d9aa4f] hover:bg-[#d9aa4f]/[0.1] active:scale-[0.985]"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center text-[#d9aa4f]">
-                    {socialIcon(s.platform)}
-                  </span>
-                  <span className="flex-1 text-center">
-                    <span className="block text-sm font-semibold">{s.label}</span>
-                    {s.handle && <span className="block text-xs text-[#a37d35]">{s.handle}</span>}
-                  </span>
-                  <Share2 className="h-4 w-4 text-[#a37d35]" />
-                </a>
-              ))}
             </div>
 
-            {info?.address && (
-              <p className="mt-8 flex items-center gap-1.5 text-xs text-[#a37d35]">
-                <MapPin className="h-3.5 w-3.5" /> {info.address}
-              </p>
+            {/* Signature Bottom Bars (Exact 3 Templates) */}
+            {theme.preset === 'oro-negro' && (
+              <div
+                className="relative flex w-full items-center justify-center py-3 text-xs font-extrabold uppercase tracking-[0.2em]"
+                style={{
+                  background: `linear-gradient(90deg, ${hexToRgba(accent, 0.85)}, ${accent}, ${hexToRgba(accent, 0.85)})`,
+                  color: '#140E02',
+                }}
+              >
+                <span className="mr-3 h-px w-8 bg-black/40" />
+                {tenant.name}
+                <span className="ml-3 h-px w-8 bg-black/40" />
+              </div>
             )}
-            <div className="mt-5 h-px w-3/4 bg-gradient-to-r from-transparent via-[#d9aa4f]/40 to-transparent" />
-            <p className="mt-4 font-serif italic text-lg text-[#d9aa4f]">
-              ¡Gracias por elegir {tenant.name}!
-            </p>
+
+            {isPro && (
+              <div className="w-full space-y-2 pt-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-slate-700">
+                  — ESTILO EN CADA DETALLE —
+                </p>
+                <div
+                  className="h-3 w-full"
+                  style={{
+                    background:
+                      'repeating-linear-gradient(-45deg, #DC2626 0 18px, #FFFFFF 18px 34px, #1E3A8A 34px 52px, #FFFFFF 52px 68px)',
+                  }}
+                />
+              </div>
+            )}
+
+            {isKing && (
+              <div className="flex w-full items-center gap-3 px-6 pb-6 pt-1">
+                <div
+                  className="h-px flex-1"
+                  style={{
+                    backgroundColor: accent,
+                    boxShadow: `0 0 10px ${accent}`,
+                  }}
+                />
+                <span
+                  className="text-xs font-extrabold uppercase tracking-[0.22em]"
+                  style={{ color: '#FFFFFF', textShadow: `0 0 12px ${accent}` }}
+                >
+                  {tenant.name}
+                </span>
+                <div
+                  className="h-px flex-1"
+                  style={{
+                    backgroundColor: accent,
+                    boxShadow: `0 0 10px ${accent}`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         </main>
       )}

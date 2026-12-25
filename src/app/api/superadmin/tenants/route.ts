@@ -217,3 +217,27 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'No se pudo actualizar la barbería.' }, { status: 500 });
   }
 }
+
+export async function DELETE(req: Request) {
+  const auth = verifySuperAdmin(req);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  if (!hasDatabase()) return NextResponse.json({ error: 'Base de datos no configurada.' }, { status: 503 });
+
+  try {
+    const url = new URL(req.url);
+    let id = url.searchParams.get('id')?.trim() || '';
+    if (!id) {
+      const body = await req.json().catch(() => ({}));
+      id = String(body?.id || '').trim();
+    }
+    if (!id) return NextResponse.json({ error: 'ID de barbería requerido.' }, { status: 400 });
+
+    const sql = await ensureDbReady();
+    await sql`UPDATE platform_settings SET demo_seeded = TRUE WHERE id = 'main'`;
+    await sql`DELETE FROM tenants WHERE id = ${id}`;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('[superadmin/tenants DELETE]', err);
+    return NextResponse.json({ error: 'No se pudo eliminar la barbería.' }, { status: 500 });
+  }
+}

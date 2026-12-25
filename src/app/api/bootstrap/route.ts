@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
 import { normalizeModules } from '@/lib/modules';
+import { normalizeTheme } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
     const sql = await ensureDbReady();
 
     const [tenants, services, barbers, clients, bookings, products, socials, invoices, agentRows, campaigns] = await Promise.all([
-      sql`SELECT id, slug, name, city, plan, modules_json, tagline, logo_url, banner_url, whatsapp_phone FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
+      sql`SELECT id, slug, name, city, plan, modules_json, theme_json, tagline, logo_url, banner_url, whatsapp_phone FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
       sql`SELECT * FROM services WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
       sql`SELECT * FROM barbers WHERE tenant_id = ${tenantId} ORDER BY name ASC`,
       sql`SELECT * FROM clients WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
@@ -34,11 +35,13 @@ export async function GET(req: Request) {
 
     const currentTenant = tenants[0] || null;
     const modules = normalizeModules(currentTenant?.modules_json);
+    const theme = normalizeTheme(currentTenant?.theme_json);
 
     return NextResponse.json({
       dbConnected: true,
       session,
       modules,
+      theme,
       tenants: tenants.map((t) => ({
         id: t.id,
         slug: t.slug,
