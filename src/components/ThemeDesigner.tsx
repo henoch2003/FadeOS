@@ -49,6 +49,7 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
 
   return (
     <div
+      data-keep-colors="true"
       className="relative mx-auto flex h-56 w-full flex-col items-center justify-between overflow-hidden rounded-2xl px-3 py-3 text-center"
       style={{
         backgroundColor: t.bgColor,
@@ -361,6 +362,7 @@ export default function ThemeDesigner({
                           });
                           onToast(`Paleta "${pal.name}" aplicada. Pulsa Guardar para fijarla.`);
                         }}
+                        data-keep-colors="true"
                         className="group relative flex flex-col rounded-xl border p-3 text-left transition-all cursor-pointer"
                         style={{
                           backgroundColor: pal.card,

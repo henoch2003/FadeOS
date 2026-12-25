@@ -1770,30 +1770,114 @@ export default function App() {
     <div className="fadeos-themed min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
       {panelPalette !== 'oro-grafito' && (
         <style>{`
-          .fadeos-themed { background-color: ${activePal.bg} !important; color: ${activePal.mode === 'light' ? '#0F172A' : '#F4F4F5'} !important; }
-          .fadeos-themed .bg-\[\#0B0B0D\], .fadeos-themed .bg-\[\#0B0B0D\]\/90 { background-color: ${activePal.bg} !important; }
-          .fadeos-themed .bg-\[\#121215\] { background-color: ${activePal.sidebar} !important; }
-          .fadeos-themed .bg-\[\#18181B\] { background-color: ${activePal.card} !important; }
-          .fadeos-themed .border-\[\#27272A\] { border-color: ${activePal.border} !important; }
-          .fadeos-themed .bg-\[\#EAB308\] { background-color: ${activePal.accent} !important; color: ${activePal.textOnAccent} !important; }
-          .fadeos-themed .hover\:bg-\[\#FACC15\]:hover { background-color: ${activePal.accentHover} !important; }
-          .fadeos-themed .bg-yellow-500\/15, .fadeos-themed .bg-yellow-500\/10 { background-color: ${activePal.accentSoft} !important; }
-          .fadeos-themed .text-yellow-400, .fadeos-themed .text-yellow-500, .fadeos-themed .text-yellow-300 { color: ${activePal.accentText} !important; }
-          .fadeos-themed .border-yellow-500\/30, .fadeos-themed .border-yellow-500\/40, .fadeos-themed .border-yellow-500\/50, .fadeos-themed .border-yellow-500\/20 { border-color: ${activePal.accentBorder} !important; }
+          .fadeos-themed {
+            background-color: ${activePal.bg} !important;
+            color: ${activePal.mode === 'light' ? '#0F172A' : '#F4F4F5'} !important;
+          }
+          .fadeos-themed [class*="bg-[#0B0B0D]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.bg} !important;
+          }
+          .fadeos-themed header[class*="bg-[#0B0B0D]"] {
+            background-color: ${activePal.mode === 'light' ? activePal.card : activePal.bg} !important;
+          }
+          .fadeos-themed [class*="bg-[#121215]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.sidebar} !important;
+          }
+          .fadeos-themed [class*="bg-[#18181B]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.card} !important;
+            ${activePal.mode === 'light' ? 'box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);' : ''}
+          }
+          .fadeos-themed [class*="border-[#27272A]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            border-color: ${activePal.border} !important;
+          }
+          .fadeos-themed [class*="divide-[#27272A]"] > * + * {
+            border-color: ${activePal.border} !important;
+          }
+          .fadeos-themed [class*="bg-[#EAB308]"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="bg-yellow-400"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="bg-yellow-500"]:not([class*="bg-yellow-500/"]):not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.accent} !important;
+            color: ${activePal.textOnAccent} !important;
+          }
+          .fadeos-themed [class*="bg-[#EAB308]"]:not([data-keep-colors]) *,
+          .fadeos-themed [class*="bg-yellow-400"]:not([data-keep-colors]) * {
+            color: ${activePal.textOnAccent} !important;
+          }
+          .fadeos-themed [class*="hover:bg-[#FACC15]"]:hover {
+            background-color: ${activePal.accentHover} !important;
+          }
+          .fadeos-themed [class*="bg-yellow-500/15"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="bg-yellow-500/10"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="bg-yellow-500/20"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.accentSoft} !important;
+          }
+          .fadeos-themed [class*="text-yellow-400"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="text-yellow-500"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="text-yellow-300"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="text-yellow-200"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            color: ${activePal.accentText} !important;
+          }
+          .fadeos-themed [class*="border-yellow-500/"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .fadeos-themed [class*="border-yellow-400"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            border-color: ${activePal.accentBorder} !important;
+          }
+          .fadeos-themed [class*="ring-yellow-400"]:not([data-keep-colors]) {
+            --tw-ring-color: ${activePal.accentBorder} !important;
+          }
           ${activePal.mode === 'light' ? `
-            .fadeos-themed .text-white { color: #0F172A !important; }
-            .fadeos-themed .text-zinc-100, .fadeos-themed .text-zinc-200 { color: #1E293B !important; }
-            .fadeos-themed .text-zinc-300 { color: #334155 !important; }
-            .fadeos-themed .text-zinc-400 { color: #475569 !important; }
-            .fadeos-themed .text-zinc-500 { color: #64748B !important; }
-            .fadeos-themed .bg-zinc-900, .fadeos-themed .bg-zinc-950, .fadeos-themed .bg-zinc-800 { background-color: ${activePal.sidebar} !important; }
-            .fadeos-themed .hover\:bg-zinc-800:hover, .fadeos-themed .hover\:bg-\[\#18181B\]:hover { background-color: ${activePal.accentSoft} !important; }
-            .fadeos-themed .hover\:text-zinc-100:hover, .fadeos-themed .hover\:text-white:hover { color: #0F172A !important; }
-            .fadeos-themed input, .fadeos-themed select, .fadeos-themed textarea { background-color: #FFFFFF !important; color: #0F172A !important; border-color: ${activePal.border} !important; }
-            .fadeos-themed .bg-\[\#EAB308\], .fadeos-themed .bg-\[\#EAB308\] * { color: ${activePal.textOnAccent} !important; }
-            .fadeos-themed .text-emerald-400, .fadeos-themed .text-emerald-300 { color: #047857 !important; }
-            .fadeos-themed .text-rose-400, .fadeos-themed .text-red-400 { color: #BE123C !important; }
-            .fadeos-themed .text-amber-300, .fadeos-themed .text-amber-400 { color: #B45309 !important; }
+            .fadeos-themed [class*="text-white"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-[#EAB308]"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) {
+              color: #0F172A !important;
+            }
+            .fadeos-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *),
+            .fadeos-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *) {
+              color: #1E293B !important;
+            }
+            .fadeos-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *) {
+              color: #334155 !important;
+            }
+            .fadeos-themed [class*="text-zinc-400"]:not([data-keep-colors]):not([data-keep-colors] *) {
+              color: #475569 !important;
+            }
+            .fadeos-themed [class*="text-zinc-500"]:not([data-keep-colors]):not([data-keep-colors] *) {
+              color: #64748B !important;
+            }
+            .fadeos-themed [class*="bg-zinc-900"]:not([data-keep-colors]):not([data-keep-colors] *),
+            .fadeos-themed [class*="bg-zinc-950"]:not([data-keep-colors]):not([data-keep-colors] *),
+            .fadeos-themed [class*="bg-zinc-800"]:not([data-keep-colors]):not([data-keep-colors] *) {
+              background-color: ${activePal.sidebar} !important;
+            }
+            .fadeos-themed [class*="hover:bg-zinc-800"]:hover,
+            .fadeos-themed [class*="hover:bg-[#18181B]"]:hover {
+              background-color: ${activePal.accentSoft} !important;
+            }
+            .fadeos-themed [class*="hover:text-zinc-100"]:hover,
+            .fadeos-themed [class*="hover:text-white"]:hover {
+              color: #0F172A !important;
+            }
+            .fadeos-themed input:not([type="color"]):not([type="checkbox"]):not([type="radio"]),
+            .fadeos-themed select,
+            .fadeos-themed textarea {
+              background-color: #FFFFFF !important;
+              color: #0F172A !important;
+              border-color: ${activePal.border} !important;
+            }
+            .fadeos-themed input::placeholder,
+            .fadeos-themed textarea::placeholder {
+              color: #94A3B8 !important;
+            }
+            .fadeos-themed [class*="text-emerald-400"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-emerald-300"]:not([data-keep-colors]) {
+              color: #047857 !important;
+            }
+            .fadeos-themed [class*="text-rose-400"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-red-400"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-red-300"]:not([data-keep-colors]) {
+              color: #BE123C !important;
+            }
+            .fadeos-themed [class*="text-amber-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-amber-400"]:not([data-keep-colors]) {
+              color: #B45309 !important;
+            }
           ` : ''}
         `}</style>
       )}
