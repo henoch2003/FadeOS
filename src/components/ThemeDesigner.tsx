@@ -53,7 +53,7 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
       className="relative mx-auto flex h-56 w-full flex-col items-center justify-between overflow-hidden rounded-2xl px-3 py-3 text-center"
       style={{
         backgroundColor: t.bgColor,
-        border: isPro ? '1px solid rgba(15,23,42,0.14)' : `1.5px solid ${hexToRgba(accent, 0.7)}`,
+        border: isLight ? '1px solid rgba(15, 23, 42, 0.16)' : `1.5px solid ${accent}`,
         boxShadow: isKing ? `inset 0 0 18px ${hexToRgba(accent, 0.3)}` : undefined,
       }}
     >
@@ -227,6 +227,7 @@ export default function ThemeDesigner({
     const presetTheme = THEME_PRESETS[id].theme;
     setTheme((prev) => ({
       ...presetTheme,
+      panelPalette: prev.panelPalette || 'oro-grafito',
       bgImageUrl: keepBg ? prev.bgImageUrl : '',
       bgBlur: prev.bgBlur,
       bgOverlay: prev.bgOverlay,
@@ -319,7 +320,7 @@ export default function ThemeDesigner({
             <div>
               <h3 className="text-base font-bold text-white">Galería de Paletas del Sistema</h3>
               <p className="text-xs text-zinc-400">
-                Combinaciones listas para <strong>Barbería</strong> (3 claras y 2 oscuras) y <strong>Spa &amp; Estética</strong> (2 claras y 2 oscuras).
+                Aplica a tu <strong>Panel Admin, Reservas, Cortes y Tienda</strong> (independiente del diseño de tu perfil público).
               </p>
             </div>
           </div>
@@ -349,9 +350,6 @@ export default function ThemeDesigner({
                           setTheme((prev) => ({
                             ...prev,
                             panelPalette: pid,
-                            accentColor: pal.accent,
-                            bgColor: pal.bg,
-                            surfaceMode: pal.mode,
                           }));
                           onProfileUpdated?.({
                             name: profile.name,
@@ -436,7 +434,7 @@ export default function ThemeDesigner({
               <div>
                 <h3 className="text-base font-bold text-white">Plantillas de Barbería</h3>
                 <p className="text-xs text-zinc-400">
-                  Elige una de las 3 plantillas. &laquo;Solo diseño&raquo; conserva tu foto de fondo y textos actuales.
+                  Solo cambia el diseño de tu <strong>tarjeta de perfil público (/b/tu-link)</strong> sin alterar la paleta de tu panel.
                 </p>
               </div>
             </div>
@@ -800,7 +798,7 @@ export default function ThemeDesigner({
               <p
                 className="mt-2.5 font-serif italic text-xs"
                 style={{
-                  color: isPro ? '#0F172A' : accent,
+                  color: isLight ? '#334155' : accent,
                   textShadow: isKing ? `0 0 12px ${accent}` : undefined,
                 }}
               >
@@ -835,12 +833,8 @@ export default function ThemeDesigner({
                       key={btn.title}
                       className="flex items-center gap-3 rounded-full px-4 py-2.5 text-left"
                       style={{
-                        border: isPro
-                          ? '1px solid rgba(15,23,42,0.14)'
-                          : `1.5px solid ${hexToRgba(accent, 0.8)}`,
-                        backgroundColor: isPro
-                          ? 'rgba(255,255,255,0.88)'
-                          : hexToRgba(theme.bgColor, 0.65),
+                        border: isLight ? '1px solid rgba(15, 23, 42, 0.16)' : `1.5px solid ${accent}`,
+                        backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.85),
                         color: isLight ? '#0F172A' : '#FFFFFF',
                         backdropFilter: 'blur(14px)',
                         boxShadow: isKing ? `0 0 14px -4px ${hexToRgba(accent, 0.5)}` : undefined,

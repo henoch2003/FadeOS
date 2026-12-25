@@ -27,7 +27,7 @@ import {
   Share2,
 } from 'lucide-react';
 import type { TenantModules } from '@/lib/modules';
-import { DEFAULT_THEME, hexToRgba, type TenantTheme } from '@/lib/theme';
+import { DEFAULT_THEME, PANEL_PALETTES, hexToRgba, type TenantTheme } from '@/lib/theme';
 import InstallAppButton from '@/components/InstallAppButton';
 import { renderSocialBrandIcon } from '@/lib/socialIcons';
 
@@ -394,6 +394,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   const { tenant, info, services, products, socials, barbers } = data;
   const mods = tenant.modules;
   const theme: TenantTheme = tenant.theme || DEFAULT_THEME;
+  const activePal = PANEL_PALETTES[theme.panelPalette || 'oro-grafito'] || PANEL_PALETTES['oro-grafito'];
+  const palIsLight = activePal.mode === 'light';
   const accent = theme.accentColor || '#D9AA4F';
   const isLight = theme.surfaceMode === 'light';
   const isPro = theme.preset === 'barber-pro';
@@ -421,7 +423,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   })();
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#050505] text-zinc-100 selection:bg-[#d9aa4f] selection:text-black">
+    <div className={`${view !== 'perfil' ? 'bf-public-themed' : ''} min-h-screen w-full max-w-full overflow-x-clip bg-[#050505] text-zinc-100`}>
       <style>{`
         @keyframes bfRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes bfSwapImg { from { opacity: 0; transform: scale(1.07); } to { opacity: 1; transform: scale(1); } }
@@ -434,6 +436,83 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
         .bf-vname { writing-mode: vertical-rl; transform: rotate(180deg); font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: -0.02em; }
         .bf-no-scroll::-webkit-scrollbar { display: none; }
         .bf-no-scroll { scrollbar-width: none; }
+        .bf-public-themed {
+          background-color: ${activePal.bg} !important;
+          color: ${palIsLight ? '#0F172A' : '#F4F4F5'} !important;
+        }
+        .bf-public-themed [class*="bg-[#050505]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+          background-color: ${activePal.bg} !important;
+        }
+        .bf-public-themed header[class*="bg-[#050505]"] {
+          background-color: ${palIsLight ? activePal.card : activePal.sidebar} !important;
+          border-color: ${activePal.border} !important;
+        }
+        .bf-public-themed [class*="bg-[#141418]"]:not([data-keep-colors]):not([data-keep-colors] *),
+        .bf-public-themed [class*="bg-[#18181B]"]:not([data-keep-colors]):not([data-keep-colors] *),
+        .bf-public-themed [class*="from-[#18181B]"]:not([data-keep-colors]):not([data-keep-colors] *) {
+          background-color: ${activePal.card} !important;
+          background-image: none !important;
+          ${palIsLight ? 'box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);' : ''}
+        }
+        .bf-public-themed [class*="bg-[#d9aa4f]"]:not([class*="bg-[#d9aa4f]/"]):not([data-keep-colors]),
+        .bf-public-themed [class*="from-[#f3d48b]"]:not([data-keep-colors]),
+        .bf-public-themed [class*="from-[#d9aa4f]"]:not([data-keep-colors]) {
+          background-color: ${activePal.accent} !important;
+          background-image: linear-gradient(135deg, ${activePal.accent}, ${activePal.accentHover}) !important;
+          color: ${activePal.textOnAccent} !important;
+          box-shadow: 0 8px 24px -8px ${hexToRgba(activePal.accent, 0.45)} !important;
+        }
+        .bf-public-themed [class*="bg-[#d9aa4f]"]:not([class*="bg-[#d9aa4f]/"]) *,
+        .bf-public-themed [class*="from-[#f3d48b]"] *,
+        .bf-public-themed [class*="from-[#d9aa4f]"] * {
+          color: ${activePal.textOnAccent} !important;
+        }
+        .bf-public-themed [class*="bg-[#d9aa4f]/10"] {
+          background-color: ${activePal.accentSoft} !important;
+        }
+        .bf-public-themed [class*="text-[#d9aa4f]"],
+        .bf-public-themed [class*="text-[#ecdcb2]"] {
+          color: ${activePal.accentText} !important;
+        }
+        .bf-public-themed [class*="border-[#d9aa4f]"] {
+          border-color: ${activePal.accentBorder} !important;
+        }
+        ${palIsLight ? `
+          .bf-public-themed [class*="text-white"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-[#d9aa4f]"]):not([class*="from-[#f3d48b]"]):not([class*="from-[#d9aa4f]"]):not([class*="bg-[#25D366]"]):not([class*="bg-emerald-"]):not([class*="bg-black"]) {
+            color: #0F172A !important;
+          }
+          .bf-public-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            color: #1E293B !important;
+          }
+          .bf-public-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            color: #334155 !important;
+          }
+          .bf-public-themed [class*="text-zinc-400"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            color: #475569 !important;
+          }
+          .bf-public-themed [class*="text-zinc-500"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            color: #64748B !important;
+          }
+          .bf-public-themed [class*="bg-white/5"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="bg-white/10"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="bg-zinc-900"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            background-color: ${activePal.sidebar} !important;
+          }
+          .bf-public-themed [class*="border-white/10"]:not([data-keep-colors]),
+          .bf-public-themed [class*="border-white/15"]:not([data-keep-colors]),
+          .bf-public-themed [class*="border-zinc-800"]:not([data-keep-colors]) {
+            border-color: ${activePal.border} !important;
+          }
+          .bf-public-themed input, .bf-public-themed select, .bf-public-themed textarea {
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+            border-color: ${activePal.border} !important;
+          }
+          .bf-public-themed input::placeholder, .bf-public-themed textarea::placeholder {
+            color: #94A3B8 !important;
+          }
+        ` : ''}
       `}</style>
 
       {/* Top floating bar when not on Perfil */}
@@ -663,7 +742,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
               <p
                 className="mt-3 font-serif italic text-base bf-rise"
                 style={{
-                  color: isPro ? '#0F172A' : accent,
+                  color: isLight ? '#334155' : accent,
                   textShadow: isKing ? `0 0 14px ${hexToRgba(accent, 0.85)}` : undefined,
                 }}
               >
@@ -748,12 +827,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     }}
                     style={{
                       animationDelay: '60ms',
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.14)'
-                        : `1.5px solid ${accent}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.88)'
-                        : hexToRgba(theme.bgColor, 0.68),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#FFFFFF',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -784,12 +859,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     }}
                     style={{
                       animationDelay: '120ms',
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.14)'
-                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.86)'
-                        : hexToRgba(theme.bgColor, 0.65),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#FFFFFF',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -820,12 +891,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     }}
                     style={{
                       animationDelay: '180ms',
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.14)'
-                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.86)'
-                        : hexToRgba(theme.bgColor, 0.65),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#FFFFFF',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -852,12 +919,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     href={`/b/${tenant.slug}/fidelizacion`}
                     style={{
                       animationDelay: '215ms',
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.14)'
-                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.86)'
-                        : hexToRgba(theme.bgColor, 0.65),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#FFFFFF',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -884,12 +947,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     href={`/b/${tenant.slug}/resenas`}
                     style={{
                       animationDelay: '225ms',
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.14)'
-                        : `1.5px solid ${hexToRgba(accent, 0.78)}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.86)'
-                        : hexToRgba(theme.bgColor, 0.65),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#FFFFFF',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -919,12 +978,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     rel="noreferrer"
                     style={{
                       animationDelay: `${230 + idx * 55}ms`,
-                      border: isPro
-                        ? '1px solid rgba(15, 23, 42, 0.12)'
-                        : `1.5px solid ${hexToRgba(accent, 0.6)}`,
-                      backgroundColor: isPro
-                        ? 'rgba(255, 255, 255, 0.8)'
-                        : hexToRgba(theme.bgColor, 0.56),
+                      border: isLight ? '1.5px solid rgba(15, 23, 42, 0.14)' : `1.5px solid ${hexToRgba(accent, 0.75)}`,
+                      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : hexToRgba(theme.bgColor, 0.78),
                       color: isLight ? '#0F172A' : '#F8FAFC',
                       backdropFilter: 'blur(14px)',
                       boxShadow: isKing
@@ -1062,7 +1117,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                           'linear-gradient(90deg, rgba(0,0,0,0.65), transparent 52%), linear-gradient(transparent 48%, rgba(0,0,0,0.88))',
                       }}
                     />
-                    <div className="bf-vname bf-slide-n pointer-events-none absolute left-3 top-4 max-h-[calc(100%-115px)] overflow-hidden text-5xl md:text-6xl text-white/95 drop-shadow-[0_2px_20px_rgba(0,0,0,0.6)]">
+                    <div data-keep-colors="true" className="bf-vname bf-slide-n pointer-events-none absolute left-3 top-4 max-h-[calc(100%-115px)] overflow-hidden text-5xl md:text-6xl text-white/95 drop-shadow-[0_2px_20px_rgba(0,0,0,0.6)]">
                       {(currentBarber?.name || 'BARBERO').split(' ')[0]}
                     </div>
                     <div className="bf-slide-n absolute bottom-5 left-5 right-20">
@@ -1188,7 +1243,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                         {active && (
                           <div className="relative h-40 w-full bf-rise">
                             <img src={photo} alt={s.name} className="h-full w-full object-cover" />
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
+                            <div data-keep-colors="true" className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
                               <p className="text-xs text-zinc-200 line-clamp-2">{s.description}</p>
                             </div>
                           </div>
@@ -1513,7 +1568,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                         {s.category}
                       </span>
                     </div>
-                    <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
+                    <span data-keep-colors="true" className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
                       <Clock className="h-3 w-3 text-[#d9aa4f]" /> {s.durationMin} min
                     </span>
                   </div>
@@ -1620,7 +1675,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                         </span>
                       )}
                     </div>
-                    <span className="absolute bottom-3 left-3 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-zinc-200">
+                    <span data-keep-colors="true" className="absolute bottom-3 left-3 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-zinc-200">
                       Stock: {p.stock}
                     </span>
                   </div>
