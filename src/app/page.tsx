@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
+import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
 import LoyaltyModule from '@/components/LoyaltyModule';
 import ReviewsModule from '@/components/ReviewsModule';
 import InstallAppButton from '@/components/InstallAppButton';
@@ -780,6 +781,7 @@ export default function App() {
   // Multi-barbershop tenant state
   const [tenants, setTenants] = useState<BarbershopTenant[]>(TENANTS);
   const [activeTenantId, setActiveTenantId] = useState<string>(TENANTS[0].id);
+  const [panelPalette, setPanelPalette] = useState<PanelPaletteId>('oro-grafito');
   const [subscription, setSubscription] = useState<{
     endsAt: string;
     monthlyFee: number;
@@ -999,6 +1001,7 @@ export default function App() {
           .then((data) => {
             if (!active || !data?.dbConnected) return;
             if (data.modules) setTenantModules(data.modules);
+            if (data.theme?.panelPalette && data.theme.panelPalette in PANEL_PALETTES) setPanelPalette(data.theme.panelPalette);
             if (data.subscription) setSubscription(data.subscription);
             if (Array.isArray(data.tenants) && data.tenants.length) {
               setTenants(data.tenants);
@@ -1761,8 +1764,39 @@ export default function App() {
     );
   }
 
+  const activePal = PANEL_PALETTES[panelPalette] || PANEL_PALETTES['oro-grafito'];
+
   return (
-    <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
+    <div className="fadeos-themed min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
+      {panelPalette !== 'oro-grafito' && (
+        <style>{`
+          .fadeos-themed { background-color: ${activePal.bg} !important; color: ${activePal.mode === 'light' ? '#0F172A' : '#F4F4F5'} !important; }
+          .fadeos-themed .bg-\[\#0B0B0D\], .fadeos-themed .bg-\[\#0B0B0D\]\/90 { background-color: ${activePal.bg} !important; }
+          .fadeos-themed .bg-\[\#121215\] { background-color: ${activePal.sidebar} !important; }
+          .fadeos-themed .bg-\[\#18181B\] { background-color: ${activePal.card} !important; }
+          .fadeos-themed .border-\[\#27272A\] { border-color: ${activePal.border} !important; }
+          .fadeos-themed .bg-\[\#EAB308\] { background-color: ${activePal.accent} !important; color: ${activePal.textOnAccent} !important; }
+          .fadeos-themed .hover\:bg-\[\#FACC15\]:hover { background-color: ${activePal.accentHover} !important; }
+          .fadeos-themed .bg-yellow-500\/15, .fadeos-themed .bg-yellow-500\/10 { background-color: ${activePal.accentSoft} !important; }
+          .fadeos-themed .text-yellow-400, .fadeos-themed .text-yellow-500, .fadeos-themed .text-yellow-300 { color: ${activePal.accentText} !important; }
+          .fadeos-themed .border-yellow-500\/30, .fadeos-themed .border-yellow-500\/40, .fadeos-themed .border-yellow-500\/50, .fadeos-themed .border-yellow-500\/20 { border-color: ${activePal.accentBorder} !important; }
+          ${activePal.mode === 'light' ? `
+            .fadeos-themed .text-white { color: #0F172A !important; }
+            .fadeos-themed .text-zinc-100, .fadeos-themed .text-zinc-200 { color: #1E293B !important; }
+            .fadeos-themed .text-zinc-300 { color: #334155 !important; }
+            .fadeos-themed .text-zinc-400 { color: #475569 !important; }
+            .fadeos-themed .text-zinc-500 { color: #64748B !important; }
+            .fadeos-themed .bg-zinc-900, .fadeos-themed .bg-zinc-950, .fadeos-themed .bg-zinc-800 { background-color: ${activePal.sidebar} !important; }
+            .fadeos-themed .hover\:bg-zinc-800:hover, .fadeos-themed .hover\:bg-\[\#18181B\]:hover { background-color: ${activePal.accentSoft} !important; }
+            .fadeos-themed .hover\:text-zinc-100:hover, .fadeos-themed .hover\:text-white:hover { color: #0F172A !important; }
+            .fadeos-themed input, .fadeos-themed select, .fadeos-themed textarea { background-color: #FFFFFF !important; color: #0F172A !important; border-color: ${activePal.border} !important; }
+            .fadeos-themed .bg-\[\#EAB308\], .fadeos-themed .bg-\[\#EAB308\] * { color: ${activePal.textOnAccent} !important; }
+            .fadeos-themed .text-emerald-400, .fadeos-themed .text-emerald-300 { color: #047857 !important; }
+            .fadeos-themed .text-rose-400, .fadeos-themed .text-red-400 { color: #BE123C !important; }
+            .fadeos-themed .text-amber-300, .fadeos-themed .text-amber-400 { color: #B45309 !important; }
+          ` : ''}
+        `}</style>
+      )}
       {/* Mobile Sidebar Overlay */}
       {mobileNavOpen && (
         <div
@@ -1779,21 +1813,21 @@ export default function App() {
       >
         {/* Brand */}
         <div className="flex items-center justify-between border-b border-[#27272A] px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            {platformBrand.logoUrl ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            {activeTenant.logoUrl || platformBrand.logoUrl ? (
               <img
-                src={platformBrand.logoUrl}
-                alt={platformBrand.siteName}
-                className="h-9 w-9 rounded-xl object-cover border border-yellow-500/50"
+                src={activeTenant.logoUrl || platformBrand.logoUrl}
+                alt={activeTenant.name}
+                className="h-9 w-9 shrink-0 rounded-xl object-cover border border-yellow-500/50"
               />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EAB308] text-zinc-950">
                 <Scissors className="h-5 w-5" />
               </div>
             )}
-            <div>
-              <p className="text-base font-bold leading-none text-white">{platformBrand.siteName}</p>
-              <p className="mt-1 text-[11px] text-zinc-400">SaaS Multi-Barbería</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold leading-tight text-white">{activeTenant.name}</p>
+              <p className="mt-0.5 truncate text-[11px] text-zinc-400">{activeTenant.city || 'Panel de Gestión'}</p>
             </div>
           </div>
           <button
@@ -2072,7 +2106,7 @@ export default function App() {
                         <Tooltip
                           contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                         />
-                        <Line type="monotone" dataKey="ingresos" name="Servicios (S/)" stroke="#EAB308" strokeWidth={3} dot={{ r: 4, fill: '#FACC15' }} />
+                        <Line type="monotone" dataKey="ingresos" name="Servicios (S/)" stroke={activePal.accent} strokeWidth={3} dot={{ r: 4, fill: '#FACC15' }} />
                         <Line type="monotone" dataKey="tienda" name="Tienda Online (S/)" stroke="#38BDF8" strokeWidth={2} dot={{ r: 3, fill: '#38BDF8' }} />
                       </LineChart>
                     </ResponsiveContainer>
@@ -2097,7 +2131,7 @@ export default function App() {
                         <Tooltip
                           contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px', color: '#F4F4F5' }}
                         />
-                        <Bar dataKey="reservas" name="Reservas" fill="#EAB308" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="reservas" name="Reservas" fill={activePal.accent} radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -2682,6 +2716,9 @@ export default function App() {
                       : t
                   )
                 );
+                if (updated.panelPalette && updated.panelPalette in PANEL_PALETTES) {
+                  setPanelPalette(updated.panelPalette);
+                }
               }}
             />
           )}
@@ -3614,7 +3651,7 @@ export default function App() {
                           <YAxis stroke="#71717A" fontSize={12} />
                           <Tooltip contentStyle={{ backgroundColor: '#121215', border: '1px solid #27272A', borderRadius: '8px' }} />
                           <Bar dataKey="chats" name="Conversaciones" fill="#3F3F46" radius={[6, 6, 0, 0]} />
-                          <Bar dataKey="turnos" name="Turnos Confirmados" fill="#EAB308" radius={[6, 6, 0, 0]} />
+                          <Bar dataKey="turnos" name="Turnos Confirmados" fill={activePal.accent} radius={[6, 6, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>

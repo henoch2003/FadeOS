@@ -19,9 +19,11 @@ import {
 import {
   DEFAULT_THEME,
   THEME_PRESETS,
+  PANEL_PALETTES,
   hexToRgba,
   type TenantTheme,
   type ThemePresetId,
+  type PanelPaletteId,
 } from '@/lib/theme';
 
 const SAMPLE_BG_PHOTOS = [
@@ -175,7 +177,7 @@ export default function ThemeDesigner({
   shopName: string;
   slug: string;
   onToast: (msg: string) => void;
-  onProfileUpdated?: (updated: { name: string; city: string; logoUrl: string; invoiceSeries: string }) => void;
+  onProfileUpdated?: (updated: { name: string; city: string; logoUrl: string; invoiceSeries: string; panelPalette?: PanelPaletteId }) => void;
 }) {
   const [theme, setTheme] = useState<TenantTheme>(DEFAULT_THEME);
   const [profile, setProfile] = useState({
@@ -270,7 +272,14 @@ export default function ThemeDesigner({
         onToast(data.error || 'No se pudo guardar el diseño.');
         return;
       }
-      onToast('✅ Plantilla, colores corporativos y fondo mate borroso guardados.');
+      onProfileUpdated?.({
+        name: profile.name,
+        city: profile.city,
+        logoUrl: profile.logoUrl,
+        invoiceSeries: profile.invoiceSeries,
+        panelPalette: theme.panelPalette,
+      });
+      onToast('✅ Nombre, logo y paleta empresarial guardados.');
     } catch {
       onToast('Error de conexión al guardar.');
     } finally {
@@ -302,7 +311,123 @@ export default function ThemeDesigner({
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Left: 3 Visual Template Cards + Matte Background & Colors */}
       <div className="lg:col-span-8 space-y-6">
-        <div className="rounded-2xl border border-[#27272A] bg-[#18181B] p-5 space-y-4">
+                {/* Curated Corporate Color Palettes: Barbería (3 Claras + 2 Oscuras) & Spa (2 Claras + 2 Oscuras) */}
+        <div className="rounded-2xl border border-[#27272A] bg-[#18181B] p-5 space-y-5">
+          <div className="flex items-center gap-2">
+            <Palette className="h-5 w-5 text-yellow-400" />
+            <div>
+              <h3 className="text-base font-bold text-white">Galería de Paletas del Sistema</h3>
+              <p className="text-xs text-zinc-400">
+                Combinaciones listas para <strong>Barbería</strong> (3 claras y 2 oscuras) y <strong>Spa &amp; Estética</strong> (2 claras y 2 oscuras).
+              </p>
+            </div>
+          </div>
+
+          {([
+            { key: 'barberia', title: 'Estilo Barbería (3 claras · 2 oscuras)' },
+            { key: 'spa', title: 'Estilo Spa & Estética (2 claras · 2 oscuras)' },
+          ] as const).map((group) => {
+            const list = (Object.keys(PANEL_PALETTES) as PanelPaletteId[]).filter(
+              (pid) => PANEL_PALETTES[pid].category === group.key
+            );
+            return (
+              <div key={group.key} className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  {group.title}
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {list.map((pid) => {
+                    const pal = PANEL_PALETTES[pid];
+                    const active = (theme.panelPalette || 'oro-grafito') === pid;
+                    const isLight = pal.mode === 'light';
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() => {
+                          setTheme((prev) => ({
+                            ...prev,
+                            panelPalette: pid,
+                            accentColor: pal.accent,
+                            bgColor: pal.bg,
+                            surfaceMode: pal.mode,
+                          }));
+                          onProfileUpdated?.({
+                            name: profile.name,
+                            city: profile.city,
+                            logoUrl: profile.logoUrl,
+                            invoiceSeries: profile.invoiceSeries,
+                            panelPalette: pid,
+                          });
+                          onToast(`Paleta "${pal.name}" aplicada. Pulsa Guardar para fijarla.`);
+                        }}
+                        className="group relative flex flex-col rounded-xl border p-3 text-left transition-all cursor-pointer"
+                        style={{
+                          backgroundColor: pal.card,
+                          borderColor: active ? pal.accent : pal.border,
+                          boxShadow: active ? `0 0 0 1.5px ${pal.accent}` : undefined,
+                        }}
+                      >
+                        <div
+                          className="mb-2.5 flex h-14 w-full overflow-hidden rounded-lg border"
+                          style={{ backgroundColor: pal.bg, borderColor: pal.border }}
+                        >
+                          <div
+                            className="flex w-1/3 flex-col justify-between p-1.5 border-r"
+                            style={{ backgroundColor: pal.sidebar, borderColor: pal.border }}
+                          >
+                            <span className="h-2.5 w-2.5 rounded" style={{ backgroundColor: pal.accent }} />
+                            <div className="space-y-1">
+                              <span className="block h-1.5 w-full rounded" style={{ backgroundColor: pal.accentSoft }} />
+                              <span
+                                className="block h-1.5 w-3/4 rounded"
+                                style={{ backgroundColor: isLight ? 'rgba(15,23,42,0.18)' : 'rgba(161,161,170,0.4)' }}
+                              />
+                            </div>
+                          </div>
+                          <div className="flex flex-1 flex-col justify-between p-1.5">
+                            <div className="flex justify-end">
+                              <span className="h-2.5 w-8 rounded" style={{ backgroundColor: pal.accent }} />
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              <span className="h-4 rounded" style={{ backgroundColor: pal.card, border: `1px solid ${pal.border}` }} />
+                              <span className="h-4 rounded" style={{ backgroundColor: pal.card, border: `1px solid ${pal.border}` }} />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className="text-xs font-bold leading-tight"
+                            style={{ color: isLight ? '#0F172A' : '#FFFFFF' }}
+                          >
+                            {pal.name}
+                          </span>
+                          {active && (
+                            <span
+                              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                              style={{ backgroundColor: pal.accent, color: pal.textOnAccent }}
+                            >
+                              <Check className="h-2.5 w-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className="mt-0.5 text-[10px] leading-snug"
+                          style={{ color: isLight ? '#475569' : '#A1A1AA' }}
+                        >
+                          {pal.subtitle}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+<div className="rounded-2xl border border-[#27272A] bg-[#18181B] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Palette className="h-5 w-5 text-yellow-400" />

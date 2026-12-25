@@ -1,7 +1,196 @@
 export type ThemePresetId = 'oro-negro' | 'barber-pro' | 'barber-king';
 
+export type PanelPaletteId =
+  | 'oro-grafito'
+  | 'carmesi-onix'
+  | 'blanco-oro'
+  | 'marfil-barber'
+  | 'arena-espresso'
+  | 'salvia-lino'
+  | 'rosa-cuarzo'
+  | 'jade-obsidiana'
+  | 'lavanda-noche';
+
+export interface PanelPaletteMeta {
+  id: PanelPaletteId;
+  category: 'barberia' | 'spa';
+  mode: 'dark' | 'light';
+  name: string;
+  subtitle: string;
+  accent: string;
+  accentHover: string;
+  accentSoft: string;
+  accentBorder: string;
+  accentText: string;
+  textOnAccent: string;
+  bg: string;
+  sidebar: string;
+  card: string;
+  border: string;
+}
+
+export const PANEL_PALETTES: Record<PanelPaletteId, PanelPaletteMeta> = {
+  // === BARBERÍA (2 Oscuras + 3 Claras) ===
+  'oro-grafito': {
+    id: 'oro-grafito',
+    category: 'barberia',
+    mode: 'dark',
+    name: 'Oro & Grafito',
+    subtitle: 'Oscura · Negro mate con acento dorado',
+    accent: '#EAB308',
+    accentHover: '#FACC15',
+    accentSoft: 'rgba(234, 179, 8, 0.15)',
+    accentBorder: 'rgba(234, 179, 8, 0.35)',
+    accentText: '#FACC15',
+    textOnAccent: '#09090B',
+    bg: '#0B0B0D',
+    sidebar: '#121215',
+    card: '#18181B',
+    border: '#27272A',
+  },
+  'carmesi-onix': {
+    id: 'carmesi-onix',
+    category: 'barberia',
+    mode: 'dark',
+    name: 'Carmesí & Ónix',
+    subtitle: 'Oscura · Rojo barbería clásica sobre negro',
+    accent: '#EF4444',
+    accentHover: '#F87171',
+    accentSoft: 'rgba(239, 68, 68, 0.16)',
+    accentBorder: 'rgba(239, 68, 68, 0.40)',
+    accentText: '#F87171',
+    textOnAccent: '#FFFFFF',
+    bg: '#0D0809',
+    sidebar: '#150D0F',
+    card: '#1D1316',
+    border: '#342026',
+  },
+  'blanco-oro': {
+    id: 'blanco-oro',
+    category: 'barberia',
+    mode: 'light',
+    name: 'Blanco & Oro Real',
+    subtitle: 'Clara · Blanco cálido con detalles dorados',
+    accent: '#CA8A04',
+    accentHover: '#A16207',
+    accentSoft: 'rgba(202, 138, 4, 0.12)',
+    accentBorder: 'rgba(202, 138, 4, 0.38)',
+    accentText: '#A16207',
+    textOnAccent: '#FFFFFF',
+    bg: '#F7F5F0',
+    sidebar: '#EFECE4',
+    card: '#FFFFFF',
+    border: '#E2DDD1',
+  },
+  'marfil-barber': {
+    id: 'marfil-barber',
+    category: 'barberia',
+    mode: 'light',
+    name: 'Marfil & Azul Barber',
+    subtitle: 'Clara · Estilo clásico limpio con azul real',
+    accent: '#1D4ED8',
+    accentHover: '#1E40AF',
+    accentSoft: 'rgba(29, 78, 216, 0.10)',
+    accentBorder: 'rgba(29, 78, 216, 0.32)',
+    accentText: '#1D4ED8',
+    textOnAccent: '#FFFFFF',
+    bg: '#F4F6FA',
+    sidebar: '#E9EEF6',
+    card: '#FFFFFF',
+    border: '#D7E0EE',
+  },
+  'arena-espresso': {
+    id: 'arena-espresso',
+    category: 'barberia',
+    mode: 'light',
+    name: 'Arena & Espresso',
+    subtitle: 'Clara · Tonos crema y cobre vintage',
+    accent: '#B45309',
+    accentHover: '#92400E',
+    accentSoft: 'rgba(180, 83, 9, 0.11)',
+    accentBorder: 'rgba(180, 83, 9, 0.34)',
+    accentText: '#B45309',
+    textOnAccent: '#FFFFFF',
+    bg: '#FAF6F0',
+    sidebar: '#F2E9DD',
+    card: '#FFFFFF',
+    border: '#E5D8C7',
+  },
+
+  // === SPA & ESTÉTICA (2 Claras + 2 Oscuras) ===
+  'salvia-lino': {
+    id: 'salvia-lino',
+    category: 'spa',
+    mode: 'light',
+    name: 'Salvia & Lino',
+    subtitle: 'Clara · Verde botánico relajante y limpio',
+    accent: '#059669',
+    accentHover: '#047857',
+    accentSoft: 'rgba(5, 150, 105, 0.11)',
+    accentBorder: 'rgba(5, 150, 105, 0.34)',
+    accentText: '#047857',
+    textOnAccent: '#FFFFFF',
+    bg: '#F3F8F5',
+    sidebar: '#E7F1EC',
+    card: '#FFFFFF',
+    border: '#D2E4DB',
+  },
+  'rosa-cuarzo': {
+    id: 'rosa-cuarzo',
+    category: 'spa',
+    mode: 'light',
+    name: 'Rosa Cuarzo & Perla',
+    subtitle: 'Clara · Estética suave con acento rosa',
+    accent: '#DB2777',
+    accentHover: '#BE185D',
+    accentSoft: 'rgba(219, 39, 119, 0.10)',
+    accentBorder: 'rgba(219, 39, 119, 0.32)',
+    accentText: '#BE185D',
+    textOnAccent: '#FFFFFF',
+    bg: '#FDF6F9',
+    sidebar: '#F8EAF0',
+    card: '#FFFFFF',
+    border: '#EED6E1',
+  },
+  'jade-obsidiana': {
+    id: 'jade-obsidiana',
+    category: 'spa',
+    mode: 'dark',
+    name: 'Jade & Obsidiana',
+    subtitle: 'Oscura · Spa nocturno verde jade elegante',
+    accent: '#14B8A6',
+    accentHover: '#2DD4BF',
+    accentSoft: 'rgba(20, 184, 166, 0.16)',
+    accentBorder: 'rgba(20, 184, 166, 0.38)',
+    accentText: '#2DD4BF',
+    textOnAccent: '#042F2E',
+    bg: '#071110',
+    sidebar: '#0C1A19',
+    card: '#112422',
+    border: '#1E3A37',
+  },
+  'lavanda-noche': {
+    id: 'lavanda-noche',
+    category: 'spa',
+    mode: 'dark',
+    name: 'Lavanda & Noche',
+    subtitle: 'Oscura · Estética premium tonos lavanda',
+    accent: '#A855F7',
+    accentHover: '#C084FC',
+    accentSoft: 'rgba(168, 85, 247, 0.16)',
+    accentBorder: 'rgba(168, 85, 247, 0.38)',
+    accentText: '#C084FC',
+    textOnAccent: '#FFFFFF',
+    bg: '#0D0914',
+    sidebar: '#140E1F',
+    card: '#1C152A',
+    border: '#2F2445',
+  },
+};
+
 export interface TenantTheme {
   preset: ThemePresetId;
+  panelPalette: PanelPaletteId;
   accentColor: string;
   bgColor: string;
   bgImageUrl: string;
@@ -25,6 +214,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetMeta> = {
     subtitle: 'Lujo oscuro mate con bordes y acentos dorados',
     theme: {
       preset: 'oro-negro',
+      panelPalette: 'oro-grafito',
       accentColor: '#D9AA4F',
       bgColor: '#070709',
       bgImageUrl: '',
@@ -40,6 +230,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetMeta> = {
     subtitle: 'Estilo clásico mate claro con detalles azul y rojo',
     theme: {
       preset: 'barber-pro',
+      panelPalette: 'marfil-barber',
       accentColor: '#1E3A8A',
       bgColor: '#F2F3F7',
       bgImageUrl: '',
@@ -55,6 +246,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetMeta> = {
     subtitle: 'Negro nocturno mate con brillo y bordes azul neón',
     theme: {
       preset: 'barber-king',
+      panelPalette: 'oro-grafito',
       accentColor: '#38BDF8',
       bgColor: '#060B14',
       bgImageUrl: '',
@@ -79,6 +271,9 @@ export function normalizeTheme(raw: unknown): TenantTheme {
   const preset: ThemePresetId =
     presetRaw in THEME_PRESETS ? presetRaw : 'oro-negro';
   const base = THEME_PRESETS[preset].theme;
+  const palRaw = String(obj.panelPalette || 'oro-grafito') as PanelPaletteId;
+  const panelPalette: PanelPaletteId =
+    palRaw in PANEL_PALETTES ? palRaw : 'oro-grafito';
   const surfaceMode = obj.surfaceMode === 'light' || obj.surfaceMode === 'dark'
     ? obj.surfaceMode
     : base.surfaceMode;
@@ -87,6 +282,7 @@ export function normalizeTheme(raw: unknown): TenantTheme {
 
   return {
     preset,
+    panelPalette,
     accentColor: cleanHex(obj.accentColor, base.accentColor),
     bgColor: cleanHex(obj.bgColor, base.bgColor),
     bgImageUrl: String(obj.bgImageUrl || '').trim(),
