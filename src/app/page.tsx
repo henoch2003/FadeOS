@@ -2418,14 +2418,25 @@ export default function App() {
                         <div className="flex items-center gap-3">
                           <ToggleSwitch
                             checked={soc.active}
-                            onChange={(next) =>
-                              setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, active: next } : x)))
-                            }
+                            onChange={(next) => {
+                              const updated = { ...soc, active: next };
+                              setSocials((prev) => prev.map((x) => (x.id === soc.id ? updated : x)));
+                              void fetch('/api/socials', {
+                                method: 'POST',
+                                credentials: 'include',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(updated),
+                              });
+                            }}
                           />
                           <button
                             type="button"
                             onClick={() => {
                               setSocials((prev) => prev.filter((x) => x.id !== soc.id));
+                              void fetch(`/api/socials?id=${encodeURIComponent(soc.id)}`, {
+                                method: 'DELETE',
+                                credentials: 'include',
+                              });
                               showToast('Enlace eliminado', 'info');
                             }}
                             className="rounded-lg p-1.5 text-zinc-500 hover:text-rose-400 cursor-pointer"
@@ -2441,6 +2452,14 @@ export default function App() {
                           onChange={(e) =>
                             setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, handle: e.target.value } : x)))
                           }
+                          onBlur={(e) => {
+                            void fetch('/api/socials', {
+                              method: 'POST',
+                              credentials: 'include',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ ...soc, handle: e.target.value }),
+                            });
+                          }}
                           placeholder="@usuario"
                           className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-200 focus:border-yellow-500 focus:outline-none"
                         />
@@ -2450,6 +2469,14 @@ export default function App() {
                           onChange={(e) =>
                             setSocials((prev) => prev.map((x) => (x.id === soc.id ? { ...x, url: e.target.value } : x)))
                           }
+                          onBlur={(e) => {
+                            void fetch('/api/socials', {
+                              method: 'POST',
+                              credentials: 'include',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ ...soc, url: e.target.value }),
+                            });
+                          }}
                           placeholder="https://..."
                           className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-zinc-200 focus:border-yellow-500 focus:outline-none"
                         />
@@ -3688,20 +3715,26 @@ export default function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!socialForm.label.trim() || !socialForm.url.trim()) return;
-                setSocials((prev) => [
-                  ...prev,
-                  {
-                    id: `soc-${Date.now()}`,
-                    platform: socialForm.platform,
-                    label: socialForm.label.trim(),
-                    handle: socialForm.handle.trim() || socialForm.platform,
-                    url: socialForm.url.trim(),
-                    active: true,
-                    clicks: 0,
-                  },
-                ]);
+                const createdSocial: SocialLink = {
+                  id: `soc-${Date.now()}`,
+                  platform: socialForm.platform,
+                  label: socialForm.label.trim(),
+                  handle: socialForm.handle.trim() || socialForm.platform,
+                  url: socialForm.url.trim(),
+                  active: true,
+                  clicks: 0,
+                };
+                setSocials((prev) => [...prev, createdSocial]);
                 setNewSocialModal(false);
-                showToast('Enlace agregado a tus redes');
+                void fetch('/api/socials', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(createdSocial),
+                }).then((r) => {
+                  if (r.ok) showToast('Enlace guardado en tu perfil público');
+                  else showToast('No se pudo guardar el enlace', 'info');
+                });
               }}
               className="space-y-3.5"
             >
