@@ -189,7 +189,7 @@ export default function ThemeDesigner({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/theme')
+    fetch('/api/theme', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active || !d) return;
@@ -232,7 +232,7 @@ export default function ThemeDesigner({
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const res = await fetch('/api/upload', { method: 'POST', credentials: 'include', body: fd });
       const data = await res.json();
       if (!res.ok) {
         onToast(data.error || 'No se pudo subir la imagen.');
@@ -253,6 +253,7 @@ export default function ThemeDesigner({
     try {
       const res = await fetch('/api/theme', {
         method: 'PATCH',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ theme, profile }),
       });

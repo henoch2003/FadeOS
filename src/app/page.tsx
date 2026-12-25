@@ -970,44 +970,41 @@ export default function App() {
   // HANDLERS
   // ============================================================================
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginEmail.trim() || !loginPassword.trim()) {
       showToast('Ingresa tu correo y contraseña.', 'info');
       return;
     }
-    setCurrentUser({
-      name: authMode === 'register' && registerName.trim() ? registerName.trim() : 'Administrador',
-      email: loginEmail.trim(),
-      role: 'Dueño',
-    });
-    if (authMode === 'register' && registerShop.trim()) {
-      const newTenant: BarbershopTenant = {
-        id: `t-${Date.now()}`,
-        name: registerShop.trim(),
-        slug: registerShop.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        city: 'Lima, Perú',
-        plan: 'PRO',
-      };
-      setTenants((prev) => [newTenant, ...prev]);
-      setActiveTenantId(newTenant.id);
-      setAgentConfig((prev) => ({ ...prev, businessName: newTenant.name }));
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Correo o contraseña incorrectos.', 'info');
+        return;
+      }
+      setCurrentUser({
+        name: data?.user?.name || 'Administrador',
+        email: data?.user?.email || loginEmail.trim(),
+        role: data?.user?.role || 'Dueño',
+      });
+      if (data?.user?.tenantId) {
+        setActiveTenantId(data.user.tenantId);
+      }
+      setIsAuthenticated(true);
+      showToast(`Bienvenido a ${platformBrand.siteName}`);
+      window.location.reload();
+    } catch {
+      showToast('Error de conexión al iniciar sesión.', 'info');
     }
-    void apiCall(authMode === 'register' ? '/api/auth/register' : '/api/auth/login', 'POST', {
-      email: loginEmail.trim(),
-      password: loginPassword,
-      name: registerName.trim(),
-      shopName: registerShop.trim(),
-    });
-    setIsAuthenticated(true);
-    showToast('Bienvenido a BarberFlow OS');
-  };
-
-  const handleGoogleLogin = () => {
-    setCurrentUser({ name: 'Carlos Dueño (Google)', email: 'carlos@royalcut.pe', role: 'Dueño' });
-    void apiCall('/api/auth/login', 'POST', { provider: 'google' });
-    setIsAuthenticated(true);
-    showToast('Sesión iniciada con Google');
   };
 
   const handleCreateBooking = (e: React.FormEvent) => {
