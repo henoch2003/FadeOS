@@ -53,6 +53,9 @@ interface LoyaltyHistoryItem {
   id: string;
   eventType: string;
   stampsDelta: number;
+  stampNumber?: number;
+  bookingId?: string;
+  invoiceNumber?: string;
   source: string;
   staffName?: string;
   barberName?: string;
@@ -791,6 +794,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                             <p className="text-[11px] font-semibold opacity-85">
                               Atendió: {ev.barberName || ev.staffName}
                               {ev.serviceName ? ` · ${ev.serviceName}` : ''}
+                              {ev.invoiceNumber ? ` · Factura ${ev.invoiceNumber}` : ''}
                             </p>
                           )}
                           <p className="text-[11px] opacity-60">

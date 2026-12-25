@@ -95,7 +95,7 @@ type NavSection =
 
 type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada';
 type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
-type PaymentMethod = 'Tarjeta' | 'Efectivo' | 'Transferencia' | 'Stripe';
+type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
 
 interface BarbershopTenant {
@@ -805,12 +805,46 @@ export default function App() {
     paymentMethod: PaymentMethod;
     status: InvoiceStatus;
   }>({
-    clientName: INITIAL_CLIENTS[0].name,
-    concept: 'Combo Completo VIP',
-    amount: '85',
-    paymentMethod: 'Tarjeta',
+    clientName: '',
+    concept: '',
+    amount: '0',
+    paymentMethod: 'Yape',
     status: 'Pagada',
   });
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [invoiceSearchTab, setInvoiceSearchTab] = useState<'todos' | 'servicios' | 'productos'>('todos');
+  const [invoiceItems, setInvoiceItems] = useState<Array<{ key: string; kind: 'servicio' | 'producto'; name: string; price: number; qty: number }>>([]);
+
+  const syncInvoiceFromItems = (items: Array<{ key: string; kind: 'servicio' | 'producto'; name: string; price: number; qty: number }>) => {
+    setInvoiceItems(items);
+    const total = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+    const srvParts = items.filter((i) => i.kind === 'servicio').map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name));
+    const prodParts = items.filter((i) => i.kind === 'producto').map((i) => (i.qty > 1 ? `${i.name} x${i.qty}` : i.name));
+    const sections: string[] = [];
+    if (srvParts.length) sections.push(`Servicio: ${srvParts.join(', ')}`);
+    if (prodParts.length) sections.push(`Tienda: ${prodParts.join(', ')}`);
+    setInvoiceForm((prev) => ({
+      ...prev,
+      concept: sections.join(' + '),
+      amount: String(total),
+    }));
+  };
+
+  const addInvoiceItem = (kind: 'servicio' | 'producto', id: string, name: string, price: number) => {
+    const key = `${kind}:${id}`;
+    const existing = invoiceItems.find((i) => i.key === key);
+    const next = existing
+      ? invoiceItems.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i))
+      : [...invoiceItems, { key, kind, name, price, qty: 1 }];
+    syncInvoiceFromItems(next);
+  };
+
+  const updateInvoiceItemQty = (key: string, delta: number) => {
+    const next = invoiceItems
+      .map((i) => (i.key === key ? { ...i, qty: i.qty + delta } : i))
+      .filter((i) => i.qty > 0);
+    syncInvoiceFromItems(next);
+  };
 
   // Clients CRM state
   const [clientQuery, setClientQuery] = useState('');
@@ -1208,11 +1242,12 @@ export default function App() {
     e.preventDefault();
     const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
     const nextNum = `FAC-${String(invoices.length + 1).padStart(4, '0')}`;
+    const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
     const created: Invoice = {
       id: `inv-${Date.now()}`,
       number: nextNum,
       clientName: invoiceForm.clientName.trim() || 'Cliente General',
-      date: '2026-12-24',
+      date: todayLima,
       amount: amountNum,
       status: invoiceForm.status,
       paymentMethod: invoiceForm.paymentMethod,
@@ -1221,7 +1256,10 @@ export default function App() {
     setInvoices((prev) => [created, ...prev]);
     void apiCall('/api/invoices', 'POST', { ...created, tenantId: activeTenantId });
     setInvoiceModalOpen(false);
-    showToast(`Factura ${nextNum} creada`);
+    setInvoiceItems([]);
+    setInvoiceSearch('');
+    setInvoiceForm({ clientName: '', concept: '', amount: '0', paymentMethod: 'Yape', status: 'Pagada' });
+    showToast(`Factura ${nextNum} creada (${created.paymentMethod})`);
   };
 
   const handleCreateClient = (e: React.FormEvent) => {
@@ -3838,9 +3876,12 @@ export default function App() {
       {/* Modal: Nueva Factura */}
       {invoiceModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Nueva Factura</h3>
+              <div>
+                <h3 className="text-base font-bold text-white">Nueva Factura</h3>
+                <p className="text-[11px] text-zinc-400">Declara cortes/combos, productos de tienda o ambos juntos.</p>
+              </div>
               <button type="button" onClick={() => setInvoiceModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
@@ -3850,17 +3891,120 @@ export default function App() {
                 <label className="mb-1 block text-xs text-zinc-400">Cliente</label>
                 <input
                   type="text"
+                  list="fadeos-clients-list"
                   required
+                  placeholder="Nombre del cliente..."
                   value={invoiceForm.clientName}
                   onChange={(e) => setInvoiceForm({ ...invoiceForm, clientName: e.target.value })}
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
                 />
+                <datalist id="fadeos-clients-list">
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.name} />
+                  ))}
+                </datalist>
               </div>
+
+              {/* Buscador multi-ítem de Servicios y Productos */}
+              <div className="rounded-xl border border-[#27272A] bg-[#121215] p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-yellow-400">
+                    Agregar Servicios y/o Productos
+                  </span>
+                  <div className="flex gap-1">
+                    {(['todos', 'servicios', 'productos'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setInvoiceSearchTab(t)}
+                        className={`rounded-md px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                          invoiceSearchTab === t
+                            ? 'bg-yellow-500 text-black'
+                            : 'bg-zinc-900 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {t === 'todos' ? 'Todos' : t === 'servicios' ? '✂️ Servicios' : '🛍️ Tienda'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+                  <input
+                    type="text"
+                    value={invoiceSearch}
+                    onChange={(e) => setInvoiceSearch(e.target.value)}
+                    placeholder="Buscar corte, combo, pomada, aceite..."
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-2 pl-8 pr-3 text-xs text-white outline-none focus:border-yellow-500"
+                  />
+                </div>
+                <div className="mt-2 max-h-36 space-y-1 overflow-y-auto pr-1">
+                  {invoiceSearchTab !== 'productos' &&
+                    services
+                      .filter((s) => s.active && (!invoiceSearch.trim() || s.name.toLowerCase().includes(invoiceSearch.toLowerCase()) || s.category.toLowerCase().includes(invoiceSearch.toLowerCase())))
+                      .map((s) => (
+                        <button
+                          key={`srv-${s.id}`}
+                          type="button"
+                          onClick={() => addInvoiceItem('servicio', s.id, s.name, Number(s.price || 0))}
+                          className="flex w-full items-center justify-between rounded-lg border border-zinc-800/80 bg-zinc-900/70 px-2.5 py-1.5 text-left text-xs hover:border-yellow-500/60 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 truncate text-zinc-100">
+                            <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">SERVICIO</span>
+                            <span className="truncate font-semibold">{s.name}</span>
+                          </span>
+                          <span className="ml-2 shrink-0 font-mono text-[11px] font-bold text-yellow-400">+ S/ {s.price}</span>
+                        </button>
+                      ))}
+                  {invoiceSearchTab !== 'servicios' &&
+                    products
+                      .filter((p) => p.active && (!invoiceSearch.trim() || p.name.toLowerCase().includes(invoiceSearch.toLowerCase()) || p.category.toLowerCase().includes(invoiceSearch.toLowerCase())))
+                      .map((p) => (
+                        <button
+                          key={`prod-${p.id}`}
+                          type="button"
+                          onClick={() => addInvoiceItem('producto', p.id, p.name, Number(p.price || 0))}
+                          className="flex w-full items-center justify-between rounded-lg border border-zinc-800/80 bg-zinc-900/70 px-2.5 py-1.5 text-left text-xs hover:border-emerald-500/60 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 truncate text-zinc-100">
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">TIENDA</span>
+                            <span className="truncate font-semibold">{p.name}</span>
+                          </span>
+                          <span className="ml-2 shrink-0 font-mono text-[11px] font-bold text-emerald-400">+ S/ {p.price}</span>
+                        </button>
+                      ))}
+                </div>
+
+                {/* Ítems seleccionados */}
+                {invoiceItems.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5 border-t border-zinc-800 pt-2.5">
+                    <p className="text-[10px] font-bold uppercase text-zinc-400">Declarado en esta factura ({invoiceItems.length})</p>
+                    {invoiceItems.map((it) => (
+                      <div key={it.key} className="flex items-center justify-between rounded-lg bg-zinc-950 px-2.5 py-1.5 text-xs">
+                        <span className="truncate text-zinc-200">
+                          <span className={`mr-1.5 text-[10px] font-bold ${it.kind === 'servicio' ? 'text-sky-400' : 'text-emerald-400'}`}>
+                            {it.kind === 'servicio' ? '✂️' : '🛍️'}
+                          </span>
+                          {it.name}
+                        </span>
+                        <div className="ml-2 flex shrink-0 items-center gap-1.5">
+                          <button type="button" onClick={() => updateInvoiceItemQty(it.key, -1)} className="h-5 w-5 rounded bg-zinc-800 text-xs font-bold text-white hover:bg-zinc-700">-</button>
+                          <span className="w-4 text-center font-mono text-[11px] font-bold text-white">{it.qty}</span>
+                          <button type="button" onClick={() => updateInvoiceItemQty(it.key, 1)} className="h-5 w-5 rounded bg-zinc-800 text-xs font-bold text-white hover:bg-zinc-700">+</button>
+                          <span className="ml-1 font-mono text-[11px] font-bold text-yellow-400">S/ {it.price * it.qty}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Concepto</label>
+                <label className="mb-1 block text-xs text-zinc-400">Concepto declarado (editable)</label>
                 <input
                   type="text"
                   required
+                  placeholder="Ej. Servicio: Corte Degradado + Tienda: Pomada Mate"
                   value={invoiceForm.concept}
                   onChange={(e) => setInvoiceForm({ ...invoiceForm, concept: e.target.value })}
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
@@ -3872,22 +4016,25 @@ export default function App() {
                   <input
                     type="number"
                     required
+                    min={1}
                     value={invoiceForm.amount}
                     onChange={(e) => setInvoiceForm({ ...invoiceForm, amount: e.target.value })}
-                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm font-bold text-yellow-400"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Método</label>
+                  <label className="mb-1 block text-xs text-zinc-400">Tipo de pago</label>
                   <select
                     value={invoiceForm.paymentMethod}
                     onChange={(e) => setInvoiceForm({ ...invoiceForm, paymentMethod: e.target.value as PaymentMethod })}
-                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2 py-2 text-sm text-zinc-100"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2 py-2 text-sm font-semibold text-zinc-100"
                   >
-                    <option value="Tarjeta">Tarjeta</option>
+                    <option value="Yape">Yape</option>
+                    <option value="Plin">Plin</option>
+                    <option value="BCP">BCP</option>
                     <option value="Efectivo">Efectivo</option>
+                    <option value="Tarjeta">Tarjeta</option>
                     <option value="Transferencia">Transferencia</option>
-                    <option value="Stripe">Stripe</option>
                   </select>
                 </div>
                 <div>

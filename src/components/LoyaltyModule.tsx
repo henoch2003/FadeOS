@@ -106,6 +106,10 @@ interface AuditEventRow {
   memberPhone: string;
   eventType: string;
   stampsDelta: number;
+  stampNumber?: number;
+  bookingId?: string;
+  invoiceId?: string;
+  invoiceNumber?: string;
   source: string;
   staffName: string;
   barberId: string;
@@ -1254,8 +1258,8 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                     <th className="py-2.5 pr-3 font-bold">Fecha y Hora Exacta</th>
                     <th className="py-2.5 px-3 font-bold">Cliente</th>
                     <th className="py-2.5 px-3 font-bold">Atendió (Barbero)</th>
-                    <th className="py-2.5 px-3 font-bold">Canal / Tarjeta</th>
-                    <th className="py-2.5 pl-3 text-right font-bold">Sellos</th>
+                    <th className="py-2.5 px-3 font-bold">Registro Interno (Opcional)</th>
+                    <th className="py-2.5 pl-3 text-right font-bold">Sello</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/70">
@@ -1291,13 +1295,32 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-[11px] text-zinc-400">
-                          {ev.source === 'nfc'
-                            ? `📶 NFC${ev.nfcCardLabel ? ` · ${ev.nfcCardLabel}` : ''}`
-                            : ev.source === 'admin'
-                              ? '🛠️ Ajuste dueño'
-                              : ev.source === 'welcome'
-                                ? '✨ Bienvenida'
-                                : `🧾 Caja (${ev.source.toUpperCase()})`}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {ev.source === 'nfc'
+                                ? `📶 NFC${ev.nfcCardLabel ? ` · ${ev.nfcCardLabel}` : ''}`
+                                : ev.source === 'admin'
+                                  ? '🛠️ Ajuste dueño'
+                                  : ev.source === 'welcome'
+                                    ? '✨ Bienvenida'
+                                    : `🏪 Caja (${ev.source.toUpperCase()})`}
+                            </span>
+                            {ev.bookingId && (
+                              <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                                📅 Reserva{ev.serviceName ? `: ${ev.serviceName}` : ''}
+                              </span>
+                            )}
+                            {ev.invoiceNumber && (
+                              <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                🧾 {ev.invoiceNumber}{ev.servicePrice ? ` (S/ ${ev.servicePrice})` : ''}
+                              </span>
+                            )}
+                            {!ev.bookingId && !ev.invoiceNumber && (ev.eventType === 'stamp_1' || ev.eventType === 'stamp_2') && (
+                              <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                                🚶 Visita directa
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 pl-3 text-right font-black">
                           <span
@@ -1312,7 +1335,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                             {ev.eventType === 'redeem'
                               ? `🎁 Canje (${ev.stampsDelta})`
                               : ev.stampsDelta > 0
-                                ? `+${ev.stampsDelta}`
+                                ? (ev.stampNumber ? `Sello #${ev.stampNumber} (+${ev.stampsDelta})` : `+${ev.stampsDelta}`)
                                 : ev.stampsDelta}
                           </span>
                         </td>
@@ -1374,28 +1397,19 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                   className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-yellow-500 sm:col-span-4"
                 />
                 <select
-                  value={newNfcMode}
-                  onChange={(e) => setNewNfcMode(e.target.value as 'direct' | 'service' | 'pin')}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-emerald-300 sm:col-span-4"
-                >
-                  <option value="direct">⚡ Toque directo automático (Sin PIN · Recomendado)</option>
-                  <option value="service">✂️ Exigir reserva/factura (Sin PIN)</option>
-                  <option value="pin">🔒 Con PIN del barbero</option>
-                </select>
-                <select
                   value={newNfcStamps}
                   onChange={(e) => setNewNfcStamps(Number(e.target.value) === 2 ? 2 : 1)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-4"
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-2"
                 >
-                  <option value={1}>+1 Sello por toque</option>
-                  <option value={2}>+2 Sello doble por toque</option>
+                  <option value={1}>+1 Sello</option>
+                  <option value={2}>+2 Doble</option>
                 </select>
                 <button
                   type="submit"
                   disabled={creatingNfc}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-500 px-3 py-2.5 text-xs font-black text-black hover:bg-yellow-400 sm:col-span-8"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-500 px-3 py-2.5 text-xs font-black text-black hover:bg-yellow-400 sm:col-span-2"
                 >
-                  <Plus className="h-4 w-4" /> Crear Tarjeta NFC Asignada
+                  <Plus className="h-4 w-4" /> Crear
                 </button>
               </form>
 
@@ -1438,8 +1452,8 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                                   </option>
                                 ))}
                               </select>
-                              <span>
-                                {card.requireServiceLink ? '✂️ Exige reserva/factura' : card.requirePin ? '🔒 Con PIN propio' : '⚡ Toque directo'} · {card.usesCount} usos
+                              <span className="text-emerald-400/90">
+                                ⚡ Toque directo (Sin PIN ni factura) · {card.usesCount} usos
                               </span>
                               {card.requirePin && (
                                 editingPinId === card.id ? (
@@ -1505,13 +1519,7 @@ export default function LoyaltyModule({ shopName, slug, onToast }: LoyaltyModule
                               {copiedId === card.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                               Copiar URL
                             </button>
-                            <button
-                              onClick={() => handleUpdateNfcCard(card.id, { requirePin: !card.requirePin })}
-                              title="Cambiar modo PIN"
-                              className="rounded-lg bg-zinc-800 p-1.5 text-zinc-300 hover:bg-zinc-700"
-                            >
-                              {card.requirePin ? <Lock className="h-3.5 w-3.5 text-yellow-400" /> : <Unlock className="h-3.5 w-3.5 text-zinc-400" />}
-                            </button>
+
                             <button
                               onClick={() => handleUpdateNfcCard(card.id, { regenerate: true })}
                               title="Revocar y regenerar token"

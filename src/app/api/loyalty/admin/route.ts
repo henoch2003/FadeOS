@@ -26,9 +26,9 @@ export async function GET() {
     `,
     sql`
       SELECT
-        e.id, e.member_id, e.event_type, e.stamps_delta, e.source,
+        e.id, e.member_id, e.event_type, e.stamps_delta, e.stamp_number, e.source,
         e.staff_name, e.barber_id, e.barber_name, e.nfc_card_id, e.nfc_card_label,
-        e.service_name, e.service_price, e.created_at,
+        e.booking_id, e.invoice_id, e.invoice_number, e.service_name, e.service_price, e.created_at,
         m.name AS member_name, m.phone AS member_phone
       FROM loyalty_events e
       LEFT JOIN loyalty_members m ON m.id = e.member_id AND m.tenant_id = e.tenant_id
@@ -235,6 +235,10 @@ export async function GET() {
       memberPhone: String(e.member_phone || ''),
       eventType: String(e.event_type),
       stampsDelta: Number(e.stamps_delta || 0),
+      stampNumber: Number(e.stamp_number || 0),
+      bookingId: String(e.booking_id || ''),
+      invoiceId: String(e.invoice_id || ''),
+      invoiceNumber: String(e.invoice_number || ''),
       source: String(e.source || 'qr'),
       staffName: String(e.staff_name || ''),
       barberId: String(e.barber_id || ''),

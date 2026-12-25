@@ -92,7 +92,7 @@ export async function GET(req: Request) {
   }
 
   const events = await sql`
-    SELECT id, event_type, stamps_delta, source, staff_name, barber_name, nfc_card_label, service_name, service_price, created_at
+    SELECT id, event_type, stamps_delta, stamp_number, source, staff_name, barber_name, nfc_card_label, booking_id, invoice_number, service_name, service_price, created_at
     FROM loyalty_events
     WHERE tenant_id = ${session.tenantId} AND member_id = ${m.id}
     ORDER BY created_at DESC
@@ -120,6 +120,9 @@ export async function GET(req: Request) {
       id: e.id,
       eventType: e.event_type,
       stampsDelta: Number(e.stamps_delta),
+      stampNumber: Number(e.stamp_number || 0),
+      bookingId: e.booking_id || '',
+      invoiceNumber: e.invoice_number || '',
       source: e.source,
       staffName: e.staff_name || 'Caja',
       barberName: e.barber_name || e.staff_name || 'Caja',
@@ -151,7 +154,7 @@ export async function POST(req: Request) {
   const cooldownHours = Number(cfg?.cooldown_hours ?? 24);
 
   const mRows = await sql`
-    SELECT id, name, stamps_current
+    SELECT id, name, phone, stamps_current
     FROM loyalty_members
     WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
     LIMIT 1
@@ -216,6 +219,61 @@ export async function POST(req: Request) {
       }
     }
 
+    // Optional internal links for Caja stamps too (booking and/or invoice)
+    let linkedBookingId = '';
+    let linkedInvoiceId = '';
+    let linkedInvoiceNumber = '';
+    let finalServiceName = serviceName;
+    let finalServicePrice = servicePrice;
+    const memberNameLower = String(member.name || '').trim().toLowerCase();
+    const firstWord = memberNameLower.split(/\s+/)[0] || memberNameLower;
+    const phoneTail = normalizePhone(String(member.phone || '')).slice(-9);
+
+    const bkRows = await sql`
+      SELECT b.id, b.service_name, b.price
+      FROM bookings b
+      LEFT JOIN clients c ON c.id = b.client_id AND c.tenant_id = b.tenant_id
+      WHERE b.tenant_id = ${session.tenantId}
+        AND b.status IN ('Completada', 'Confirmada')
+        AND COALESCE(b.loyalty_stamped, FALSE) = FALSE
+        AND b.created_at > NOW() - INTERVAL '36 hours'
+        AND (
+          LOWER(TRIM(b.client_name)) = ${memberNameLower}
+          OR (LENGTH(${firstWord}) >= 3 AND LOWER(b.client_name) LIKE ${'%' + firstWord + '%'})
+          OR (LENGTH(${phoneTail}) >= 7 AND REGEXP_REPLACE(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE ${'%' + phoneTail})
+        )
+      ORDER BY b.created_at DESC
+      LIMIT 1
+    `;
+    if (bkRows.length) {
+      linkedBookingId = String(bkRows[0].id);
+      if (!finalServiceName) finalServiceName = String(bkRows[0].service_name || 'Reserva');
+      if (!finalServicePrice) finalServicePrice = Number(bkRows[0].price || 0);
+      await sql`UPDATE bookings SET loyalty_stamped = TRUE WHERE id = ${linkedBookingId} AND tenant_id = ${session.tenantId}`;
+    }
+
+    const invRows = await sql`
+      SELECT id, number, concept, amount
+      FROM invoices
+      WHERE tenant_id = ${session.tenantId}
+        AND status = 'Pagada'
+        AND COALESCE(loyalty_stamped, FALSE) = FALSE
+        AND created_at > NOW() - INTERVAL '36 hours'
+        AND (
+          LOWER(TRIM(client_name)) = ${memberNameLower}
+          OR (LENGTH(${firstWord}) >= 3 AND LOWER(client_name) LIKE ${'%' + firstWord + '%'})
+        )
+      ORDER BY created_at DESC
+      LIMIT 1
+    `;
+    if (invRows.length) {
+      linkedInvoiceId = String(invRows[0].id);
+      linkedInvoiceNumber = String(invRows[0].number || '');
+      if (!finalServiceName) finalServiceName = String(invRows[0].concept || 'Servicio / Tienda');
+      if (!finalServicePrice) finalServicePrice = Number(invRows[0].amount || 0);
+      await sql`UPDATE invoices SET loyalty_stamped = TRUE WHERE id = ${linkedInvoiceId} AND tenant_id = ${session.tenantId}`;
+    }
+
     const nextStamps = Math.min(stampsRequired, Number(member.stamps_current) + amount);
     await sql`
       UPDATE loyalty_members
@@ -228,8 +286,9 @@ export async function POST(req: Request) {
     `;
     await sql`
       INSERT INTO loyalty_events (
-        id, tenant_id, member_id, event_type, stamps_delta, source,
-        staff_user_id, staff_name, barber_id, barber_name, service_name, service_price
+        id, tenant_id, member_id, event_type, stamps_delta, stamp_number, source,
+        staff_user_id, staff_name, barber_id, barber_name,
+        booking_id, invoice_id, invoice_number, service_name, service_price
       )
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
@@ -237,13 +296,17 @@ export async function POST(req: Request) {
         ${memberId},
         ${amount === 2 ? 'stamp_2' : 'stamp_1'},
         ${amount},
+        ${nextStamps},
         ${source},
         ${session.userId},
         ${session.name},
         ${barberId},
         ${barberName},
-        ${serviceName},
-        ${servicePrice}
+        ${linkedBookingId},
+        ${linkedInvoiceId},
+        ${linkedInvoiceNumber},
+        ${finalServiceName},
+        ${finalServicePrice}
       )
     `;
     return NextResponse.json({ ok: true, stampsCurrent: nextStamps, added: amount });

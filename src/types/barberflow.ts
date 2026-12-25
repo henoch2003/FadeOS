@@ -13,7 +13,7 @@ export type NavSection =
 
 export type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada';
 export type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
-export type PaymentMethod = 'Tarjeta' | 'Efectivo' | 'Transferencia' | 'Stripe';
+export type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 export type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
 
 export interface BarbershopTenant {

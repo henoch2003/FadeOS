@@ -131,7 +131,7 @@ export async function ensureDbReady() {
       invoice_date TEXT NOT NULL,
       amount NUMERIC(10,2) NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Pagada',
-      payment_method TEXT NOT NULL DEFAULT 'Tarjeta',
+      payment_method TEXT NOT NULL DEFAULT 'Yape',
       concept TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
@@ -255,6 +255,12 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS enforce_business_hours BOOLEAN NOT NULL DEFAULT TRUE`;
   await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS open_hour TEXT NOT NULL DEFAULT '09:00'`;
   await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS close_hour TEXT NOT NULL DEFAULT '21:00'`;
+  await sql`ALTER TABLE loyalty_nfc_cards ALTER COLUMN require_pin SET DEFAULT FALSE`;
+  await sql`ALTER TABLE loyalty_nfc_cards ALTER COLUMN require_service_link SET DEFAULT FALSE`;
+  await sql`UPDATE loyalty_nfc_cards SET require_pin = FALSE, require_service_link = FALSE WHERE require_pin = TRUE OR require_service_link = TRUE`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS stamp_number INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_number TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS loyalty_stamped BOOLEAN NOT NULL DEFAULT FALSE`;
 
