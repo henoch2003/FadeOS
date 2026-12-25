@@ -53,7 +53,7 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
       className="relative mx-auto flex h-56 w-full flex-col items-center justify-between overflow-hidden rounded-2xl px-3 py-3 text-center"
       style={{
         backgroundColor: t.bgColor,
-        border: isLight ? '1px solid rgba(15, 23, 42, 0.16)' : `1.5px solid ${accent}`,
+        border: isPro ? '1px solid rgba(15, 23, 42, 0.16)' : `1.5px solid ${accent}`,
         boxShadow: isKing ? `inset 0 0 18px ${hexToRgba(accent, 0.3)}` : undefined,
       }}
     >
