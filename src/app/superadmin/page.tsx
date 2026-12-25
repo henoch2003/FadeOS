@@ -24,7 +24,6 @@ import {
   Receipt,
   CalendarClock,
   Printer,
-  AlertTriangle,
 } from 'lucide-react';
 import InstallAppButton from '@/components/InstallAppButton';
 import {

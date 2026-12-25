@@ -27,6 +27,7 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
+  MessageSquare,
   Download,
   Copy,
   Check,
@@ -103,7 +104,14 @@ interface BarbershopTenant {
   name: string;
   slug: string;
   city: string;
-  plan: 'PRO' | 'ENTERPRISE';
+  plan: string;
+  logoUrl?: string;
+  bannerUrl?: string;
+  tagline?: string;
+  whatsappPhone?: string;
+  invoiceSeries?: string;
+  ownerGroupId?: string;
+  maxBranches?: number;
 }
 
 interface CutService {
