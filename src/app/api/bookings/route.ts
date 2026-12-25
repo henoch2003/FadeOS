@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   try {
     const body = await req.json();
-    const tenantId = String(body.tenantId || session.tenantId);
+    const tenantId = session.tenantId;
     const id = `bk-${Date.now()}`;
     const booking = {
       id,
@@ -51,7 +51,7 @@ export async function PATCH(req: Request) {
     const body = await req.json();
     const id = String(body.id || '');
     const status = String(body.status || 'Confirmada');
-    const tenantId = String(body.tenantId || session.tenantId);
+    const tenantId = session.tenantId;
     let tenantSlug = 'royal-cut';
     if (hasDatabase() && id) {
       const sql = await ensureDbReady();

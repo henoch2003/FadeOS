@@ -8,7 +8,7 @@ export async function PATCH(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
-  const tenantId = String(body.tenantId || session.tenantId);
+  const tenantId = session.tenantId;
   const id = String(body.id || '');
   if (hasDatabase() && id) {
     const sql = await ensureDbReady();

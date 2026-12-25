@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
-  const tenantId = String(body.tenantId || session.tenantId);
+  const tenantId = session.tenantId;
   const id = `inv-${Date.now()}`;
   const number = String(body.number || `FAC-${String(Date.now()).slice(-4)}`);
   const date = new Date().toISOString().slice(0, 10);

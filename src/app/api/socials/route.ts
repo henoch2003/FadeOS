@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
-  const tenantId = String(body.tenantId || session.tenantId);
+  const tenantId = session.tenantId;
   const id = String(body.id || `soc-${Date.now()}`);
   if (hasDatabase()) {
     const sql = await ensureDbReady();
@@ -30,7 +30,7 @@ export async function DELETE(req: Request) {
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const url = new URL(req.url);
   const id = url.searchParams.get('id') || '';
-  const tenantId = url.searchParams.get('tenantId') || session.tenantId;
+  const tenantId = session.tenantId;
   if (hasDatabase() && id) {
     const sql = await ensureDbReady();
     await sql`DELETE FROM social_links WHERE id = ${id} AND tenant_id = ${tenantId}`;

@@ -855,26 +855,29 @@ export default function App() {
         if (me.user) {
           setCurrentUser({ name: me.user.name, email: me.user.email, role: me.user.role || 'Dueño' });
         }
-        return fetch(`/api/bootstrap?tenantId=${encodeURIComponent(activeTenantId)}`)
+        return fetch('/api/bootstrap', { credentials: 'include' })
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (!active || !data?.dbConnected) return;
             if (data.modules) setTenantModules(data.modules);
-            if (Array.isArray(data.tenants) && data.tenants.length) setTenants(data.tenants);
-            if (Array.isArray(data.services) && data.services.length) setServices(data.services);
-            if (Array.isArray(data.barbers) && data.barbers.length) setBarbers(data.barbers);
-            if (Array.isArray(data.clients) && data.clients.length) setClients(data.clients);
+            if (Array.isArray(data.tenants) && data.tenants.length) {
+              setTenants(data.tenants);
+              setActiveTenantId(data.tenants[0].id);
+            }
+            if (Array.isArray(data.services)) setServices(data.services);
+            if (Array.isArray(data.barbers)) setBarbers(data.barbers);
+            if (Array.isArray(data.clients)) setClients(data.clients);
             if (Array.isArray(data.bookings)) setBookings(data.bookings);
-            if (Array.isArray(data.products) && data.products.length) setProducts(data.products);
-            if (Array.isArray(data.socials) && data.socials.length) setSocials(data.socials);
+            if (Array.isArray(data.products)) setProducts(data.products);
+            if (Array.isArray(data.socials)) setSocials(data.socials);
             if (Array.isArray(data.invoices)) setInvoices(data.invoices);
             if (data.agentConfig) setAgentConfig(data.agentConfig);
-            if (Array.isArray(data.campaigns) && data.campaigns.length) setCampaigns(data.campaigns);
+            if (Array.isArray(data.campaigns)) setCampaigns(data.campaigns);
           });
       })
       .catch(() => {});
     return () => { active = false; };
-  }, [activeTenantId]);
+  }, []);
 
   // Toast helper
   const showToast = (msg: string, type: 'ok' | 'info' = 'ok') => {

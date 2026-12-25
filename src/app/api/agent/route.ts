@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
-  const tenantId = String(body.tenantId || session.tenantId);
+  const tenantId = session.tenantId;
   let tenantSlug = 'royal-cut';
 
   if (hasDatabase()) {

@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
   try {
     const url = new URL(req.url);
-    const tenantId = url.searchParams.get('tenantId') || session.tenantId || 't1';
+    const tenantId = session.tenantId;
     const sql = await ensureDbReady();
 
     const [tenants, services, barbers, clients, bookings, products, socials, invoices, agentRows, campaigns] = await Promise.all([

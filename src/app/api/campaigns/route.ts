@@ -8,7 +8,7 @@ export async function PATCH(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
-  const tenantId = String(body.tenantId || session.tenantId);
+  const tenantId = session.tenantId;
   if (hasDatabase() && body.id) {
     const sql = await ensureDbReady();
     await sql`UPDATE marketing_campaigns SET active = ${Boolean(body.active)} WHERE id = ${String(body.id)} AND tenant_id = ${tenantId}`;
