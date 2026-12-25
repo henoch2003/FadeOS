@@ -2357,7 +2357,7 @@ export default function App() {
             <ThemeDesigner
               shopName={activeTenant.name}
               slug={activeTenant.slug}
-              onToast={pushToast}
+              onToast={showToast}
             />
           )}
 
