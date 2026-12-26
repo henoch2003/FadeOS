@@ -17,11 +17,13 @@ declare global {
 
 export default function InstallAppButton({
   appName = 'FadeOS',
+  logoUrl = '',
   accentColor = '#EAB308',
   variant = 'button',
   className = '',
 }: {
   appName?: string;
+  logoUrl?: string;
   accentColor?: string;
   variant?: 'button' | 'sidebar' | 'pill';
   className?: string;
@@ -113,12 +115,20 @@ export default function InstallAppButton({
             <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#27272A] bg-[#18181B] p-6 text-left text-zinc-100 shadow-2xl">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-950"
-                    style={{ backgroundColor: accentColor }}
-                  >
-                    <Smartphone className="h-5 w-5" />
-                  </div>
+                  {logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt={appName}
+                      className="h-11 w-11 shrink-0 rounded-xl border border-white/15 object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-950"
+                      style={{ backgroundColor: accentColor }}
+                    >
+                      <Smartphone className="h-5 w-5" />
+                    </div>
+                  )}
                   <div>
                     <h3 className="text-base font-bold text-white">Instalar {appName}</h3>
                     <p className="text-xs text-zinc-400">App con ícono propio en tu celular (Android y iPhone)</p>
@@ -210,7 +220,7 @@ export default function InstallAppButton({
           className={`flex w-full items-center gap-2.5 rounded-xl border border-yellow-500/35 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 transition-colors cursor-pointer ${className}`}
         >
           <Download className="h-4 w-4 shrink-0" />
-          <span>Instalar App en Celular</span>
+          <span className="truncate">Instalar {appName}</span>
         </button>
       ) : variant === 'pill' ? (
         <button

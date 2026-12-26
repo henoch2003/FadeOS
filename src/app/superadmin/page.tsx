@@ -838,8 +838,8 @@ export default function SuperAdminPage() {
     const brand = platform.siteName || 'FadeOS';
     const docLabel = inv.number.startsWith('F') ? 'FACTURA' : 'RECIBO';
     const lines = [
-      `🧾 *${docLabel} ${inv.number} · ${brand}*`,
-      `────────────────────`,
+      `*${docLabel} ${inv.number} - ${brand}*`,
+      `--------------------`,
       `*Cliente / Local:* ${inv.tenantName}`,
       `*Fecha de emisión:* ${inv.issuedDate}`,
       `*Concepto:* ${inv.concept}`,
@@ -847,7 +847,7 @@ export default function SuperAdminPage() {
       `*Método de pago:* ${inv.paymentMethod}`,
       `*MONTO PAGADO:* S/ ${Number(inv.amount || 0).toFixed(2)}`,
       inv.notes ? `*Nota:* ${inv.notes}` : '',
-      `────────────────────`,
+      `--------------------`,
       `¡Gracias por renovar con ${brand}! Tu membresía está activa.`,
     ].filter(Boolean);
     const text = encodeURIComponent(lines.join('\n'));

@@ -509,20 +509,20 @@ function openInvoiceWhatsApp(
   const digits = String(phoneRaw || '').replace(/\D/g, '');
   const phone = digits.length === 9 ? `51${digits}` : digits;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const publicUrl = slug ? `${origin}/b/${slug}` : origin;
+  const boletaPdfUrl = slug && inv.id ? `${origin}/b/${slug}/boleta/${encodeURIComponent(inv.id)}` : '';
   const lines = [
-    `🧾 *COMPROBANTE DE PAGO · ${businessName}*`,
-    city ? `📍 ${city}` : '',
-    `────────────────────`,
+    `*COMPROBANTE DE PAGO - ${businessName}*`,
+    city ? `Direccion: ${city}` : '',
+    `--------------------`,
     `*Comprobante:* ${inv.number}`,
     `*Fecha:* ${inv.date}`,
     `*Cliente:* ${inv.clientName}`,
-    `*Detalle:* ${inv.concept || 'Servicio de barbería'}`,
+    `*Detalle:* ${inv.concept || 'Servicio de barberia'}`,
     `*Pago:* ${inv.paymentMethod} (${inv.status})`,
     `*TOTAL:* ${formatPEN(inv.amount)}`,
-    `────────────────────`,
-    `¡Gracias por tu preferencia! 🙌`,
-    publicUrl ? `Reserva o mira tus sellos VIP aquí: ${publicUrl}` : '',
+    `--------------------`,
+    boletaPdfUrl ? `*Ver / Descargar PDF:* ${boletaPdfUrl}` : '',
+    `Gracias por tu preferencia.`,
   ].filter(Boolean);
   const text = encodeURIComponent(lines.join('\n'));
   const url = phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
@@ -689,18 +689,20 @@ function downloadInvoicePdf(
     function sendVoucherWa() {
       var raw = (document.getElementById('waPhone') ? document.getElementById('waPhone').value : '').replace(/\D/g, '');
       var phone = raw.length === 9 ? '51' + raw : raw;
+      var boletaLink = ${JSON.stringify(slug && invoice.id ? `${origin}/b/${slug}/boleta/${encodeURIComponent(invoice.id)}` : '')};
       var msg = [
-        '🧾 *COMPROBANTE DE PAGO · ' + ${JSON.stringify(businessName)} + '*',
-        ${JSON.stringify(address || '')} ? '📍 ' + ${JSON.stringify(address || '')} : '',
-        '────────────────────',
+        '*COMPROBANTE DE PAGO - ' + ${JSON.stringify(businessName)} + '*',
+        ${JSON.stringify(address || '')} ? 'Direccion: ' + ${JSON.stringify(address || '')} : '',
+        '--------------------',
         '*Comprobante:* ' + ${JSON.stringify(invoice.number)},
         '*Fecha:* ' + ${JSON.stringify(invoice.date)},
         '*Cliente:* ' + ${JSON.stringify(invoice.clientName)},
-        '*Detalle:* ' + ${JSON.stringify(invoice.concept || 'Servicio de barbería')},
+        '*Detalle:* ' + ${JSON.stringify(invoice.concept || 'Servicio de barberia')},
         '*Pago:* ' + ${JSON.stringify(invoice.paymentMethod)} + ' (' + ${JSON.stringify(invoice.status)} + ')',
         '*TOTAL:* S/ ' + ${JSON.stringify(invoice.amount.toFixed(2))},
-        '────────────────────',
-        '¡Gracias por tu preferencia! 🙌'
+        '--------------------',
+        boletaLink ? '*Ver / Descargar PDF:* ' + boletaLink : '',
+        'Gracias por tu preferencia.'
       ].filter(Boolean).join('\n');
       var url = phone
         ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg)
@@ -1839,6 +1841,29 @@ export default function App() {
   }
 
   const activePal = PANEL_PALETTES[panelPalette] || PANEL_PALETTES['oro-grafito'];
+  // Sync browser tab title, favicon, apple-touch-icon and PWA manifest to the active company
+  useEffect(() => {
+    if (!authUser || !activeTenant?.slug) return;
+    const slugEnc = encodeURIComponent(activeTenant.slug);
+    const ver = encodeURIComponent((activeTenant.logoUrl || '').slice(-12) || activeTenant.name);
+    document.title = activeTenant.name || 'FadeOS';
+    const iconHref = `/api/og-image/${slugEnc}?kind=logo&size=192&v=${ver}`;
+    const manifestHref = `/api/manifest?admin=1&slug=${slugEnc}&v=${ver}`;
+
+    const setLink = (rel: string, href: string) => {
+      let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+      if (!el) {
+        el = document.createElement('link');
+        el.rel = rel;
+        document.head.appendChild(el);
+      }
+      if (el.getAttribute('href') !== href) el.setAttribute('href', href);
+    };
+    setLink('manifest', manifestHref);
+    setLink('icon', iconHref);
+    setLink('apple-touch-icon', iconHref);
+  }, [authUser, activeTenant.slug, activeTenant.name, activeTenant.logoUrl]);
+
 
   return (
     <div className="fadeos-themed min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
@@ -1998,7 +2023,7 @@ export default function App() {
         </div>
 
         <div className="px-4 pt-3">
-          <InstallAppButton appName={platformBrand.siteName} variant="sidebar" />
+          <InstallAppButton variant="sidebar" appName={activeTenant.name} logoUrl={activeTenant.logoUrl} accentColor={activePal.accent} />
         </div>
 
         {/* Multi-barbershop / Active Branch selector */}

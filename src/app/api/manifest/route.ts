@@ -1,13 +1,33 @@
 import { NextResponse } from 'next/server';
 import { getPlatformSettings, getTenantSeo } from '@/lib/seo';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
-import { normalizeTheme } from '@/lib/theme';
+import { getServerSession } from '@/lib/auth';
+import { normalizeTheme, PANEL_PALETTES } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const slug = url.searchParams.get('slug')?.trim().toLowerCase() || '';
+  let slug = url.searchParams.get('slug')?.trim().toLowerCase() || '';
+  const isAdminParam = url.searchParams.get('admin') === '1';
+  let isAdminApp = isAdminParam;
+
+  // If no slug was explicitly passed (root / admin panel), auto-detect the logged-in tenant from session
+  if (!slug && hasDatabase()) {
+    try {
+      const session = getServerSession();
+      if (session?.tenantId) {
+        const sql = await ensureDbReady();
+        const rows = await sql`SELECT slug FROM tenants WHERE id = ${session.tenantId} LIMIT 1`;
+        if (rows.length && rows[0].slug) {
+          slug = String(rows[0].slug).toLowerCase();
+          isAdminApp = true;
+        }
+      }
+    } catch {
+      // ignore fallback to platform manifest
+    }
+  }
 
   if (slug) {
     const tenant = await getTenantSeo(slug);
@@ -17,23 +37,27 @@ export async function GET(req: Request) {
         const sql = await ensureDbReady();
         const rows = await sql`SELECT theme_json FROM tenants WHERE slug = ${slug} LIMIT 1`;
         if (rows.length) {
-          bgColor = normalizeTheme(rows[0].theme_json).bgColor;
+          const theme = normalizeTheme(rows[0].theme_json);
+          const pal = PANEL_PALETTES[theme.panelPalette] || PANEL_PALETTES['oro-grafito'];
+          bgColor = isAdminApp ? pal.bg : theme.bgColor || pal.bg;
         }
       } catch {
         // ignore fallback
       }
     }
 
-    const name = tenant?.name || 'Barbería FadeOS';
+    const name = tenant?.name || 'FadeOS';
     const icon192 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=192&v=${tenant?.version || '1'}`;
     const icon512 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=512&v=${tenant?.version || '1'}`;
 
     const manifest = {
-      id: `/b/${encodeURIComponent(slug)}`,
+      id: isAdminApp ? `/admin/${encodeURIComponent(slug)}` : `/b/${encodeURIComponent(slug)}`,
       name,
       short_name: name.slice(0, 14),
-      description: tenant?.seoDescription || 'Reserva tu turno online, explora cortes y tienda.',
-      start_url: `/b/${encodeURIComponent(slug)}?source=pwa`,
+      description: isAdminApp
+        ? `Sistema de gestión de ${name}`
+        : tenant?.seoDescription || 'Reserva tu turno online, explora cortes y tienda.',
+      start_url: isAdminApp ? '/?source=pwa' : `/b/${encodeURIComponent(slug)}?source=pwa`,
       scope: '/',
       display: 'standalone',
       orientation: 'portrait',
