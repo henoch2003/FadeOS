@@ -95,7 +95,7 @@ type NavSection =
   | 'agente-ia'
   | 'marketing';
 
-type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada';
+type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada' | 'Cancelada';
 type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
 type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
@@ -662,6 +662,7 @@ function StatusBadge({ status }: { status: BookingStatus | InvoiceStatus }) {
     Pendiente: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
     Completada: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
     Vencida: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    Cancelada: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
   };
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles[status] || 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
@@ -1212,6 +1213,13 @@ export default function App() {
     setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
     void apiCall('/api/bookings', 'PATCH', { id, status, tenantId: activeTenantId });
     showToast(`Reserva actualizada a ${status}`);
+  };
+
+  const handleDeleteBooking = async (id: string, clientName: string) => {
+    if (!window.confirm(`¿Eliminar definitivamente la reserva de ${clientName}?`)) return;
+    setBookings((prev) => prev.filter((b) => b.id !== id));
+    await apiCall(`/api/bookings?id=${encodeURIComponent(id)}`, 'DELETE');
+    showToast(`Reserva de ${clientName} eliminada`);
   };
 
   const openNewServiceModal = () => {
@@ -2319,7 +2327,7 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#27272A] bg-[#18181B] p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Filter className="h-4 w-4 text-zinc-400 mr-1" />
-                  {(['Todas', 'Confirmada', 'Pendiente', 'Completada'] as const).map((st) => (
+                  {(['Todas', 'Confirmada', 'Pendiente', 'Completada', 'Cancelada'] as const).map((st) => (
                     <button
                       key={st}
                       type="button"
@@ -2373,7 +2381,7 @@ export default function App() {
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            {b.status !== 'Confirmada' && b.status !== 'Completada' && (
+                            {b.status !== 'Confirmada' && b.status !== 'Completada' && b.status !== 'Cancelada' && (
                               <button
                                 type="button"
                                 onClick={() => handleBookingStatus(b.id, 'Confirmada')}
@@ -2382,7 +2390,7 @@ export default function App() {
                                 Confirmar
                               </button>
                             )}
-                            {b.status !== 'Completada' && (
+                            {b.status !== 'Completada' && b.status !== 'Cancelada' && (
                               <button
                                 type="button"
                                 onClick={() => handleBookingStatus(b.id, 'Completada')}
@@ -2391,6 +2399,24 @@ export default function App() {
                                 Completar
                               </button>
                             )}
+                            {b.status !== 'Completada' && b.status !== 'Cancelada' && (
+                              <button
+                                type="button"
+                                onClick={() => handleBookingStatus(b.id, 'Cancelada')}
+                                className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-400 hover:bg-amber-500/20 cursor-pointer"
+                              >
+                                Anular
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBooking(b.id, b.clientName)}
+                              title="Eliminar reserva definitivamente"
+                              className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Eliminar
+                            </button>
                           </div>
                         </td>
                       </tr>

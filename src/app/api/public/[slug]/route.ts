@@ -6,6 +6,14 @@ import { normalizeTheme } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
+function normalizePhone(raw: unknown): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length > 9 && digits.startsWith('51')) {
+    return digits.slice(-9);
+  }
+  return digits.slice(-12);
+}
+
 export async function GET(_req: Request, { params }: { params: { slug: string } }) {
   const slug = String(params?.slug || 'royal-cut').toLowerCase();
   if (!hasDatabase()) {
@@ -128,13 +136,78 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     return NextResponse.json({ ok: true, orderNumber: invNum, total }, { status: 201 });
   }
 
+  // Lookup client's active bookings by WhatsApp/phone so they can cancel before rebooking
+  if (body.action === 'lookup_booking') {
+    const phone = normalizePhone(body.clientPhone);
+    if (phone.length < 6) {
+      return NextResponse.json({ error: 'Ingresa tu número de WhatsApp válido (mínimo 6 dígitos).' }, { status: 400 });
+    }
+    const rows = await sql`
+      SELECT id, client_name, barber_id, barber_name, service_name, price, booking_date, booking_time, status
+      FROM bookings
+      WHERE tenant_id = ${tenantId}
+        AND client_phone = ${phone}
+        AND status NOT IN ('Cancelada', 'Completada')
+      ORDER BY booking_date ASC, booking_time ASC
+      LIMIT 10
+    `;
+    return NextResponse.json({
+      ok: true,
+      bookings: rows.map((r) => ({
+        id: String(r.id),
+        clientName: String(r.client_name || ''),
+        barberId: String(r.barber_id || ''),
+        barberName: String(r.barber_name || ''),
+        serviceName: String(r.service_name || ''),
+        price: Number(r.price || 0),
+        date: String(r.booking_date || ''),
+        time: String(r.booking_time || ''),
+        status: String(r.status || ''),
+      })),
+    });
+  }
+
+  // Client self-cancellation of their active booking (frees slot & allows booking a new turn)
+  if (body.action === 'cancel_booking') {
+    const bookingId = String(body.bookingId || '').trim();
+    const phone = normalizePhone(body.clientPhone);
+    if (!bookingId || phone.length < 6) {
+      return NextResponse.json({ error: 'Faltan datos para anular la reserva.' }, { status: 400 });
+    }
+    const existing = await sql`
+      SELECT id, barber_id, booking_date, booking_time, status
+      FROM bookings
+      WHERE id = ${bookingId} AND tenant_id = ${tenantId} AND client_phone = ${phone}
+      LIMIT 1
+    `;
+    if (!existing.length) {
+      return NextResponse.json({ error: 'No encontramos esa reserva asociada a tu WhatsApp.' }, { status: 404 });
+    }
+    await sql`
+      UPDATE bookings
+      SET status = 'Cancelada'
+      WHERE id = ${bookingId} AND tenant_id = ${tenantId}
+    `;
+    await dispatchN8nEvent('booking.status_changed', slug, { id: bookingId, status: 'Cancelada', source: 'cliente-web' });
+    return NextResponse.json({
+      ok: true,
+      cancelled: {
+        id: bookingId,
+        barberId: String(existing[0].barber_id || ''),
+        date: String(existing[0].booking_date || ''),
+        time: String(existing[0].booking_time || ''),
+      },
+    });
+  }
+
   // Public booking creation
   if (!modules.reservas) {
     return NextResponse.json({ error: 'Las reservas online no están habilitadas para esta barbería.' }, { status: 403 });
   }
 
   const clientName = String(body.clientName || '').trim().slice(0, 80);
-  const clientPhone = String(body.clientPhone || '').trim().slice(0, 30);
+  const clientPhoneRaw = String(body.clientPhone || '').trim().slice(0, 30);
+  const clientPhone = normalizePhone(clientPhoneRaw);
   const serviceId = String(body.serviceId || '');
   const barberId = String(body.barberId || '');
   const date = String(body.date || '');
@@ -142,10 +215,44 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   if (!clientName || !serviceId || !date || !time) {
     return NextResponse.json({ error: 'Completa nombre, servicio, fecha y hora.' }, { status: 400 });
   }
+  if (clientPhone.length < 6) {
+    return NextResponse.json({ error: 'Ingresa un número de WhatsApp válido para confirmar tu turno.' }, { status: 400 });
+  }
+
   const srvRows = await sql`SELECT id, name, price FROM services WHERE id = ${serviceId} AND tenant_id = ${tenantId} LIMIT 1`;
   const barberRows = await sql`SELECT id, name FROM barbers WHERE id = ${barberId} AND tenant_id = ${tenantId} LIMIT 1`;
   const srv = srvRows[0];
   if (!srv) return NextResponse.json({ error: 'Servicio inválido.' }, { status: 400 });
+
+  // Prevent same person from booking multiple active turns on the same day
+  const sameDayRows = await sql`
+    SELECT id, booking_date, booking_time, service_name, barber_name
+    FROM bookings
+    WHERE tenant_id = ${tenantId}
+      AND booking_date = ${date}
+      AND status NOT IN ('Cancelada', 'Completada')
+      AND (
+        client_phone = ${clientPhone}
+        OR (client_phone = '' AND LOWER(TRIM(client_name)) = LOWER(${clientName}))
+      )
+    LIMIT 1
+  `;
+  if (sameDayRows.length) {
+    const ex = sameDayRows[0];
+    return NextResponse.json(
+      {
+        error: `Ya tienes una reserva activa el ${ex.booking_date} a las ${ex.booking_time} (${ex.service_name}). Anula tu reserva anterior para poder elegir otro turno ese mismo día.`,
+        existingBooking: {
+          id: String(ex.id),
+          date: String(ex.booking_date),
+          time: String(ex.booking_time),
+          serviceName: String(ex.service_name),
+          barberName: String(ex.barber_name || ''),
+        },
+      },
+      { status: 409 }
+    );
+  }
 
   // Prevent double booking same barber + date + time
   if (barberRows[0]?.id) {
@@ -161,20 +268,20 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
 
   const id = `bk-web-${Date.now()}`;
   await sql`
-    INSERT INTO bookings (id, tenant_id, client_name, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
-    VALUES (${id}, ${tenantId}, ${clientName}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Confirmada', 'web-publica')
+    INSERT INTO bookings (id, tenant_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
+    VALUES (${id}, ${tenantId}, ${clientName}, ${clientPhone}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Confirmada', 'web-publica')
   `;
-  if (clientPhone) {
+  if (clientPhoneRaw) {
     const cId = `c-web-${Date.now()}`;
     await sql`
       INSERT INTO clients (id, tenant_id, name, phone, visits, last_visit, total_spent, rating)
-      VALUES (${cId}, ${tenantId}, ${clientName}, ${clientPhone}, 1, ${date}, ${Number(srv.price)}, 5.0)
+      VALUES (${cId}, ${tenantId}, ${clientName}, ${clientPhoneRaw}, 1, ${date}, ${Number(srv.price)}, 5.0)
     `;
   }
   await dispatchN8nEvent('booking.created', slug, {
     id,
     clientName,
-    clientPhone,
+    clientPhone: clientPhoneRaw,
     barberName: barberRows[0]?.name || 'Cualquier barbero',
     serviceName: srv.name,
     price: Number(srv.price),

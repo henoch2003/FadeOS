@@ -164,6 +164,21 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   const [clientPhone, setClientPhone] = useState('');
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [conflictBooking, setConflictBooking] = useState<{
+    id: string;
+    date: string;
+    time: string;
+    serviceName: string;
+    barberName: string;
+  } | null>(null);
+  const [cancellingId, setCancellingId] = useState('');
+  const [manageOpen, setManageOpen] = useState(false);
+  const [lookupPhone, setLookupPhone] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupMsg, setLookupMsg] = useState('');
+  const [myBookings, setMyBookings] = useState<
+    Array<{ id: string; clientName: string; barberId: string; barberName: string; serviceName: string; price: number; date: string; time: string; status: string }>
+  >([]);
 
   // Catalog & Store state
   const [searchTerm, setSearchTerm] = useState('');
@@ -303,6 +318,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
     if (!data || !currentService || !selectedDate || !selectedTime || !clientName.trim()) return;
     setBookingBusy(true);
     setBookingError('');
+    setConflictBooking(null);
     try {
       const res = await fetch(`/api/public/${encodeURIComponent(data.tenant.slug)}`, {
         method: 'POST',
@@ -319,6 +335,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       const json = await res.json();
       if (!res.ok) {
         setBookingError(json.error || 'No se pudo completar la reserva.');
+        if (json.existingBooking) setConflictBooking(json.existingBooking);
         return;
       }
       setData((prev) =>
@@ -337,6 +354,75 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
       setBookingError('Error de conexión al guardar tu reserva.');
     } finally {
       setBookingBusy(false);
+    }
+  }
+
+  async function lookupMyBookings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data || !lookupPhone.trim()) return;
+    setLookupBusy(true);
+    setLookupMsg('');
+    try {
+      const res = await fetch(`/api/public/${encodeURIComponent(data.tenant.slug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'lookup_booking', clientPhone: lookupPhone.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setLookupMsg(json.error || 'No se pudo buscar tus reservas.');
+        setMyBookings([]);
+        return;
+      }
+      const list = json.bookings || [];
+      setMyBookings(list);
+      if (list.length === 0) {
+        setLookupMsg('No encontramos reservas activas con ese número de WhatsApp.');
+      }
+    } catch {
+      setLookupMsg('Error de conexión al consultar tus reservas.');
+    } finally {
+      setLookupBusy(false);
+    }
+  }
+
+  async function cancelClientBooking(bookingId: string, phoneToUse: string) {
+    if (!data) return;
+    setCancellingId(bookingId);
+    setLookupMsg('');
+    try {
+      const res = await fetch(`/api/public/${encodeURIComponent(data.tenant.slug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel_booking', bookingId, clientPhone: phoneToUse }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setLookupMsg(json.error || 'No se pudo anular la reserva.');
+        setBookingError(json.error || 'No se pudo anular la reserva.');
+        return;
+      }
+      const c = json.cancelled;
+      if (c) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                takenSlots: prev.takenSlots.filter(
+                  (s) => !(s.date === c.date && s.time === c.time && (!c.barberId || s.barberId === c.barberId))
+                ),
+              }
+            : prev
+        );
+      }
+      setMyBookings((prev) => prev.filter((b) => b.id !== bookingId));
+      setConflictBooking(null);
+      setBookingError('');
+      setLookupMsg('✅ Reserva anulada correctamente. Ya puedes elegir otro turno.');
+    } catch {
+      setLookupMsg('Error de conexión al anular la reserva.');
+    } finally {
+      setCancellingId('');
     }
   }
 
@@ -1083,6 +1169,70 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
           }}
         >
           <div className="mx-auto max-w-4xl">
+            {/* Client self-cancel bar */}
+            {step <= 4 && (
+              <div className="mb-4">
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManageOpen((v) => !v);
+                      if (!lookupPhone && clientPhone) setLookupPhone(clientPhone);
+                    }}
+                    className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[11px] font-semibold text-zinc-300 hover:border-[#d9aa4f]/50 hover:text-white cursor-pointer transition-colors"
+                  >
+                    {manageOpen ? 'Cerrar gestión de mi turno' : '¿Ya tienes turno? Ver o anular mi reserva'}
+                  </button>
+                </div>
+                {manageOpen && (
+                  <div className="mt-2.5 rounded-2xl border border-white/15 bg-[#18181B]/95 p-4 space-y-3">
+                    <p className="text-xs text-zinc-300">
+                      Solo se permite <strong>1 reserva activa por día</strong>. Si deseas cambiar de horario, anula tu turno actual aquí:
+                    </p>
+                    <form onSubmit={lookupMyBookings} className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="tel"
+                        value={lookupPhone}
+                        onChange={(e) => setLookupPhone(e.target.value)}
+                        placeholder="Ingresa tu WhatsApp (Ej. 999 888 777)"
+                        className="flex-1 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs text-white focus:border-[#d9aa4f] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={lookupBusy}
+                        className="rounded-xl bg-[#d9aa4f] px-4 py-2 text-xs font-bold text-black hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                      >
+                        {lookupBusy ? 'Buscando...' : 'Buscar mi cita'}
+                      </button>
+                    </form>
+                    {lookupMsg && <p className="text-xs text-amber-300">{lookupMsg}</p>}
+                    {myBookings.length > 0 && (
+                      <div className="space-y-2">
+                        {myBookings.map((mb) => (
+                          <div key={mb.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3.5 py-2.5">
+                            <div className="text-xs">
+                              <p className="font-bold text-white">
+                                {mb.date} · {mb.time} — {mb.serviceName}
+                              </p>
+                              <p className="text-[11px] text-zinc-400">Barbero: {mb.barberName} · {mb.status}</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={cancellingId === mb.id}
+                              onClick={() => cancelClientBooking(mb.id, lookupPhone)}
+                              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50 cursor-pointer"
+                            >
+                              {cancellingId === mb.id ? 'Anulando...' : 'Anular reserva'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 4-step progress bar */}
             {step <= 4 && (
               <div className="mb-5 flex items-center gap-2">
@@ -1434,8 +1584,20 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   </div>
 
                   {bookingError && (
-                    <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                      {bookingError}
+                    <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300 space-y-2">
+                      <p>{bookingError}</p>
+                      {conflictBooking && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === conflictBooking.id}
+                          onClick={() => cancelClientBooking(conflictBooking.id, clientPhone)}
+                          className="w-full rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50 cursor-pointer"
+                        >
+                          {cancellingId === conflictBooking.id
+                            ? 'Anulando reserva anterior...'
+                            : `Anular mi reserva del ${conflictBooking.date} (${conflictBooking.time}) y liberar turno`}
+                        </button>
+                      )}
                     </div>
                   )}
 

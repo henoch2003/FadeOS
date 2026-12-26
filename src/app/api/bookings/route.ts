@@ -66,3 +66,21 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'Error actualizando reserva.' }, { status: 500 });
   }
 }
+
+export async function DELETE(req: Request) {
+  const session = getServerSession();
+  if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  try {
+    const url = new URL(req.url);
+    const id = url.searchParams.get('id')?.trim() || '';
+    if (!id) return NextResponse.json({ error: 'ID de reserva requerido.' }, { status: 400 });
+    if (hasDatabase()) {
+      const sql = await ensureDbReady();
+      await sql`DELETE FROM bookings WHERE id = ${id} AND tenant_id = ${session.tenantId}`;
+    }
+    return NextResponse.json({ ok: true, id });
+  } catch (err) {
+    console.error('[api/bookings DELETE]', err);
+    return NextResponse.json({ error: 'Error eliminando reserva.' }, { status: 500 });
+  }
+}

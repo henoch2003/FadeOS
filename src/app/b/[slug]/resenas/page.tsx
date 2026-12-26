@@ -1,4 +1,5 @@
 'use client';
+import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
 
 import React, { useEffect, useState } from 'react';
 import {
@@ -18,6 +19,7 @@ interface TenantInfo {
   name: string;
   city: string;
   logoUrl: string;
+  panelPalette?: PanelPaletteId;
 }
 
 interface ReviewConfig {
@@ -194,8 +196,32 @@ export default function PublicReviewsPage({ params }: { params: { slug: string }
     );
   }
 
+  const pal = PANEL_PALETTES[tenant.panelPalette || 'oro-grafito'] || PANEL_PALETTES['oro-grafito'];
+  const isLightPal = pal.mode === 'light';
+  const palText = isLightPal ? '#0F172A' : '#F4F4F5';
+  const palMuted = isLightPal ? '#475569' : '#A1A1AA';
+  const palBtnText = isLightPal ? '#FFFFFF' : '#09090B';
+
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#0B0B0D] px-4 py-6 pb-16 text-zinc-100">
+    <div
+      className="bf-resenas-themed min-h-screen w-full max-w-full overflow-x-clip px-4 py-6 pb-16 transition-colors"
+      style={{ backgroundColor: pal.bg, color: palText }}
+    >
+      <style>{`
+        .bf-resenas-themed [class*="bg-[#0B0B0D]"], .bf-resenas-themed [class*="bg-zinc-950"] { background-color: ${pal.bg} !important; }
+        .bf-resenas-themed [class*="bg-[#18181B]"], .bf-resenas-themed [class*="bg-zinc-900"] { background-color: ${pal.card} !important; }
+        .bf-resenas-themed [class*="border-zinc-800"], .bf-resenas-themed [class*="border-zinc-700"] { border-color: ${pal.border} !important; }
+        .bf-resenas-themed [class*="text-[#EAB308]"] { color: ${pal.accent} !important; }
+        .bf-resenas-themed [class*="fill-[#EAB308]"] { fill: ${pal.accent} !important; }
+        .bf-resenas-themed [class*="border-[#EAB308]"] { border-color: ${pal.accent} !important; }
+        .bf-resenas-themed [class*="bg-[#EAB308]"]:not([class*="/"]) { background-color: ${pal.accent} !important; color: ${palBtnText} !important; }
+        .bf-resenas-themed [class*="bg-[#EAB308]/"] { background-color: ${pal.accent}24 !important; }
+        ${isLightPal ? `
+          .bf-resenas-themed [class*="text-white"], .bf-resenas-themed [class*="text-zinc-100"], .bf-resenas-themed [class*="text-zinc-200"] { color: ${palText} !important; }
+          .bf-resenas-themed [class*="text-zinc-300"], .bf-resenas-themed [class*="text-zinc-400"], .bf-resenas-themed [class*="text-zinc-500"] { color: ${palMuted} !important; }
+          .bf-resenas-themed [class*="bg-[#EAB308]"]:not([class*="/"]), .bf-resenas-themed [class*="bg-[#EAB308]"]:not([class*="/"]) * { color: #FFFFFF !important; }
+        ` : ''}
+      `}</style>
       <div className="mx-auto max-w-md space-y-5">
         <a
           href={`/b/${slug}`}

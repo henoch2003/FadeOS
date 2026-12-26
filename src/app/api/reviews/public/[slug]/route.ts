@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { normalizeModules } from '@/lib/modules';
+import { normalizeTheme } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
   const sql = await ensureDbReady();
 
   const tRows = await sql`
-    SELECT id, slug, name, city, logo_url, modules_json
+    SELECT id, slug, name, city, logo_url, modules_json, theme_json
     FROM tenants
     WHERE slug = ${slug} AND is_active = TRUE
     LIMIT 1
@@ -53,6 +54,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
       name: tenant.name,
       city: tenant.city,
       logoUrl: tenant.logo_url || '',
+      panelPalette: normalizeTheme(tenant.theme_json).panelPalette,
     },
     config: cfg,
   });

@@ -248,6 +248,7 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_price NUMERIC NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS client_phone TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS barber_name TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS nfc_card_id TEXT NOT NULL DEFAULT ''`;

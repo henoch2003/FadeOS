@@ -1,4 +1,5 @@
 'use client';
+import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
@@ -23,6 +24,7 @@ interface LoyaltyTenant {
   name: string;
   city: string;
   logoUrl: string;
+  panelPalette?: PanelPaletteId;
 }
 
 interface LoyaltyConfig {
@@ -340,13 +342,16 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
     );
   }
 
-  const isDarkCorp = config.cardStyle === 'corporativo';
-  const brand = config.brandColor || '#0F3D2E';
-  const accent = config.accentColor || '#D9AA4F';
-  const pageBg = isDarkCorp ? '#0B0B0D' : '#FAF6EE';
-  const cardSurface = isDarkCorp ? '#18181B' : '#FFFFFF';
-  const textPrimary = isDarkCorp ? '#FFFFFF' : '#0F3D2E';
-  const textMuted = isDarkCorp ? '#A1A1AA' : '#4A6359';
+  const pal = PANEL_PALETTES[tenant.panelPalette || 'oro-grafito'] || PANEL_PALETTES['oro-grafito'];
+  const isDarkCorp = pal.mode === 'dark';
+  const accent = pal.accent;
+  const brand = isDarkCorp ? pal.sidebar : pal.accent;
+  const pageBg = pal.bg;
+  const cardSurface = pal.card;
+  const textPrimary = isDarkCorp ? '#F4F4F5' : '#0F172A';
+  const textMuted = isDarkCorp ? '#A1A1AA' : '#475569';
+  const accentText = isDarkCorp ? '#09090B' : '#FFFFFF';
+  const inputBg = isDarkCorp ? pal.bg : pal.sidebar;
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const memberQrUrl = member ? `${origin}/b/${slug}/fidelizacion?card=${member.qrToken}` : '';
@@ -434,7 +439,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
               border: `1.5px solid ${isDarkCorp ? '#27272A' : 'rgba(15,61,46,0.12)'}`,
             }}
           >
-            <div className="p-6 text-center" style={{ backgroundColor: brand, color: '#FAF6EE' }}>
+            <div className="p-6 text-center" style={{ backgroundColor: brand, color: "#FFFFFF", borderBottom: `2px solid ${accent}` }}>
               <div
                 className="mx-auto mb-3 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl shadow-md"
                 style={{ backgroundColor: 'rgba(255,255,255,0.12)', border: `2px solid ${accent}` }}
@@ -464,14 +469,14 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
             </div>
 
             <div className="px-6 pt-5">
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl p-1" style={{ backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE' }}>
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl p-1" style={{ backgroundColor: inputBg }}>
                 <button
                   type="button"
                   onClick={() => { setAuthMode('new'); setFormError(''); }}
                   className="rounded-xl py-2.5 text-xs font-extrabold transition-all cursor-pointer"
                   style={{
-                    backgroundColor: authMode === 'new' ? brand : 'transparent',
-                    color: authMode === 'new' ? '#FAF6EE' : textMuted,
+                    backgroundColor: authMode === 'new' ? accent : 'transparent',
+                    color: authMode === 'new' ? accentText : textMuted,
                   }}
                 >
                   Soy nuevo
@@ -481,8 +486,8 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                   onClick={() => { setAuthMode('recover'); setFormError(''); }}
                   className="rounded-xl py-2.5 text-xs font-extrabold transition-all cursor-pointer"
                   style={{
-                    backgroundColor: authMode === 'recover' ? brand : 'transparent',
-                    color: authMode === 'recover' ? '#FAF6EE' : textMuted,
+                    backgroundColor: authMode === 'recover' ? accent : 'transparent',
+                    color: authMode === 'recover' ? accentText : textMuted,
                   }}
                 >
                   Ya tengo tarjeta
@@ -504,7 +509,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                     placeholder="987 654 321"
                     className="w-full rounded-2xl border px-4 py-3.5 text-base font-bold outline-none"
                     style={{
-                      backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE',
+                      backgroundColor: inputBg,
                       borderColor: isDarkCorp ? '#3F3F46' : 'rgba(15,61,46,0.2)',
                       color: textPrimary,
                     }}
@@ -520,7 +525,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                   type="submit"
                   disabled={submitting}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-extrabold shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60"
-                  style={{ backgroundColor: brand, color: '#FAF6EE' }}
+                  style={{ backgroundColor: accent, color: accentText }}
                 >
                   <QrCode className="h-5 w-5" style={{ color: accent }} />
                   {submitting ? 'Buscando...' : 'Abrir Mi Tarjeta'}
@@ -540,7 +545,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                   placeholder="Ej. Carlos Mendoza"
                   className="w-full rounded-2xl border px-4 py-3.5 text-sm font-semibold outline-none transition-all focus:ring-2"
                   style={{
-                    backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE',
+                    backgroundColor: inputBg,
                     borderColor: isDarkCorp ? '#3F3F46' : 'rgba(15,61,46,0.2)',
                     color: textPrimary,
                   }}
@@ -559,7 +564,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                   placeholder="987 654 321"
                   className="w-full rounded-2xl border px-4 py-3.5 text-sm font-semibold outline-none transition-all focus:ring-2"
                   style={{
-                    backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE',
+                    backgroundColor: inputBg,
                     borderColor: isDarkCorp ? '#3F3F46' : 'rgba(15,61,46,0.2)',
                     color: textPrimary,
                   }}
@@ -579,14 +584,14 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                   onChange={(e) => setBirthday(e.target.value)}
                   className="w-full rounded-2xl border px-4 py-3.5 text-sm font-semibold outline-none"
                   style={{
-                    backgroundColor: isDarkCorp ? '#0B0B0D' : '#FAF6EE',
+                    backgroundColor: inputBg,
                     borderColor: isDarkCorp ? '#3F3F46' : 'rgba(15,61,46,0.2)',
                     color: textPrimary,
                   }}
                 />
               </div>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-2xl p-3 text-xs" style={{ backgroundColor: isDarkCorp ? '#27272A55' : '#FAF6EE' }}>
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl p-3 text-xs" style={{ backgroundColor: inputBg }}>
                 <input
                   type="checkbox"
                   checked={consent}
@@ -606,7 +611,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                 type="submit"
                 disabled={submitting}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-extrabold shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60"
-                style={{ backgroundColor: brand, color: '#FAF6EE' }}
+                style={{ backgroundColor: accent, color: accentText }}
               >
                 <Sparkles className="h-5 w-5" style={{ color: accent }} />
                 {submitting ? 'Creando tarjeta...' : 'Crear Mi Tarjeta'}
@@ -827,7 +832,7 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
       {nfcModalOpen && nfcCard && nfcCard.valid && member && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-[#FAF6EE] text-[#0F3D2E] shadow-2xl">
-            <div className="flex items-center justify-between p-5" style={{ backgroundColor: brand, color: '#FAF6EE' }}>
+            <div className="flex items-center justify-between p-5" style={{ backgroundColor: accent, color: accentText }}>
               <div className="flex items-center gap-2.5">
                 <Wifi className="h-5 w-5" style={{ color: accent }} />
                 <div>
