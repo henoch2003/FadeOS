@@ -1843,7 +1843,7 @@ export default function App() {
   const activePal = PANEL_PALETTES[panelPalette] || PANEL_PALETTES['oro-grafito'];
   // Sync browser tab title, favicon, apple-touch-icon and PWA manifest to the active company
   useEffect(() => {
-    if (!authUser || !activeTenant?.slug) return;
+    if (!isAuthenticated || !activeTenant?.slug) return;
     const slugEnc = encodeURIComponent(activeTenant.slug);
     const ver = encodeURIComponent((activeTenant.logoUrl || '').slice(-12) || activeTenant.name);
     document.title = activeTenant.name || 'FadeOS';
@@ -1862,7 +1862,7 @@ export default function App() {
     setLink('manifest', manifestHref);
     setLink('icon', iconHref);
     setLink('apple-touch-icon', iconHref);
-  }, [authUser, activeTenant.slug, activeTenant.name, activeTenant.logoUrl]);
+  }, [isAuthenticated, activeTenant.slug, activeTenant.name, activeTenant.logoUrl]);
 
 
   return (
