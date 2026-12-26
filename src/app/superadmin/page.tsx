@@ -24,6 +24,8 @@ import {
   Receipt,
   CalendarClock,
   Printer,
+  Wifi,
+  Smartphone,
 } from 'lucide-react';
 import InstallAppButton from '@/components/InstallAppButton';
 import {
@@ -32,6 +34,22 @@ import {
   MODULE_ITEMS,
   type TenantModules,
 } from '@/lib/modules';
+
+interface SuperNfcCardRow {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  tenantCity: string;
+  label: string;
+  nfcToken: string;
+  barberId: string;
+  barberName: string;
+  stampsAmount: number;
+  active: boolean;
+  usesCount: number;
+  createdAt?: string;
+}
 
 interface TenantRow {
   id: string;
@@ -274,7 +292,19 @@ export default function SuperAdminPage() {
   const [maxBranches, setMaxBranches] = useState<number>(1);
   const [monthlyFee, setMonthlyFee] = useState<string>('');
   const [subscriptionEndsAt, setSubscriptionEndsAt] = useState<string>('');
-  const [rightTab, setRightTab] = useState<'tenants' | 'invoices'>('tenants');
+  const [rightTab, setRightTab] = useState<'tenants' | 'invoices' | 'nfc'>('tenants');
+  const [nfcCards, setNfcCards] = useState<SuperNfcCardRow[]>([]);
+  const [barbersByTenant, setBarbersByTenant] = useState<Record<string, Array<{ id: string; name: string }>>>({});
+  const [nfcFilterTenantId, setNfcFilterTenantId] = useState<string>('');
+  const [nfcForm, setNfcForm] = useState({
+    tenantId: '',
+    barberId: '',
+    label: 'Tarjeta NFC Caja Principal',
+    stampsAmount: 1 as 1 | 2,
+  });
+  const [creatingNfc, setCreatingNfc] = useState(false);
+  const [nfcWriteBusyId, setNfcWriteBusyId] = useState('');
+  const [copiedNfcId, setCopiedNfcId] = useState('');
   const [subFilter, setSubFilter] = useState<'all' | 'expiring' | 'expired'>('all');
   const [saasInvoices, setSaasInvoices] = useState<SaasInvoiceRow[]>([]);
   const [subDrafts, setSubDrafts] = useState<Record<string, { endsAt: string; fee: string }>>({});
@@ -320,10 +350,11 @@ export default function SuperAdminPage() {
     setLoading(true);
     setError('');
     try {
-      const [tRes, pRes, iRes] = await Promise.all([
+      const [tRes, pRes, iRes, nRes] = await Promise.all([
         fetch('/api/superadmin/tenants', { headers: { 'x-superadmin-key': keyToUse } }),
         fetch('/api/superadmin/platform', { headers: { 'x-superadmin-key': keyToUse } }),
         fetch('/api/superadmin/invoices', { headers: { 'x-superadmin-key': keyToUse } }),
+        fetch('/api/superadmin/nfc', { headers: { 'x-superadmin-key': keyToUse } }),
       ]);
       const tData = await tRes.json();
       if (!tRes.ok) {
@@ -348,6 +379,11 @@ export default function SuperAdminPage() {
       if (iRes.ok) {
         const iData = await iRes.json();
         setSaasInvoices(iData.invoices || []);
+      }
+      if (nRes.ok) {
+        const nData = await nRes.json();
+        setNfcCards(nData.cards || []);
+        setBarbersByTenant(nData.barbersByTenant || {});
       }
       setUnlocked(true);
     } catch {
@@ -791,6 +827,137 @@ export default function SuperAdminPage() {
       }
     } catch {
       setError('No se pudo eliminar el comprobante.');
+    }
+  }
+
+  function openNfcForTenant(tenantId: string) {
+    setNfcFilterTenantId(tenantId);
+    setNfcForm((prev) => ({ ...prev, tenantId, barberId: '' }));
+    setRightTab('nfc');
+  }
+
+  async function handleCreateNfcCard(e: React.FormEvent) {
+    e.preventDefault();
+    const targetTenantId = nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || '';
+    if (!targetTenantId) {
+      setError('Selecciona una barbería para emitir la tarjeta NFC.');
+      return;
+    }
+    setCreatingNfc(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/nfc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-superadmin-key': adminKey.trim() },
+        body: JSON.stringify({
+          tenantId: targetTenantId,
+          barberId: nfcForm.barberId,
+          label: nfcForm.label.trim() || 'Tarjeta NFC Oficial',
+          stampsAmount: nfcForm.stampsAmount,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo emitir la tarjeta NFC.');
+        return;
+      }
+      setNotice(`✅ Tarjeta NFC "${data.card?.label || 'Oficial'}" emitida y lista para grabar.`);
+      setNfcForm((prev) => ({ ...prev, barberId: '', label: 'Tarjeta NFC Caja Principal' }));
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al emitir tarjeta NFC.');
+    } finally {
+      setCreatingNfc(false);
+    }
+  }
+
+  async function handleUpdateNfcCard(
+    id: string,
+    patch: { active?: boolean; barberId?: string; regenerate?: boolean; stampsAmount?: 1 | 2 }
+  ) {
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/nfc', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-superadmin-key': adminKey.trim() },
+        body: JSON.stringify({ id, ...patch }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo actualizar la tarjeta NFC.');
+        return;
+      }
+      setNotice(
+        patch.regenerate
+          ? '🔄 Token NFC rotado: la tarjeta física anterior quedó anulada.'
+          : typeof patch.active === 'boolean'
+            ? patch.active
+              ? '✅ Tarjeta NFC reactivada.'
+              : '⏸️ Tarjeta NFC pausada.'
+            : '✅ Tarjeta NFC actualizada.'
+      );
+      await loadAll(adminKey.trim());
+    } catch {
+      setError('Error de conexión al actualizar tarjeta NFC.');
+    }
+  }
+
+  async function handleDeleteNfcCard(id: string) {
+    if (!window.confirm('¿Eliminar definitivamente esta tarjeta NFC? El chip grabado dejará de funcionar.')) return;
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/superadmin/nfc?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-superadmin-key': adminKey.trim() },
+      });
+      if (res.ok) {
+        setNotice('🗑️ Tarjeta NFC eliminada.');
+        await loadAll(adminKey.trim());
+      }
+    } catch {
+      setError('Error al eliminar la tarjeta NFC.');
+    }
+  }
+
+  function getNfcUrl(card: SuperNfcCardRow): string {
+    const base = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${base}/b/${card.tenantSlug}/fidelizacion?nfc=${card.nfcToken}`;
+  }
+
+  function copyNfcUrl(card: SuperNfcCardRow) {
+    const url = getNfcUrl(card);
+    navigator.clipboard?.writeText(url);
+    setCopiedNfcId(card.id);
+    setNotice('📋 URL NFC copiada (pégala en NFC Tools o grábala directo).');
+    setTimeout(() => setCopiedNfcId(''), 1800);
+  }
+
+  async function handleWritePhysicalNfc(card: SuperNfcCardRow) {
+    const urlToWrite = getNfcUrl(card);
+    const NDEFReaderCtor = (
+      window as unknown as {
+        NDEFReader?: new () => {
+          write: (msg: { records: Array<{ recordType: string; data: string }> }) => Promise<void>;
+        };
+      }
+    ).NDEFReader;
+    if (!NDEFReaderCtor) {
+      navigator.clipboard?.writeText(urlToWrite);
+      setNotice('Tu navegador no soporta grabación directa. URL copiada: pégala en la app gratuita "NFC Tools".');
+      return;
+    }
+    setNfcWriteBusyId(card.id);
+    try {
+      const ndef = new NDEFReaderCtor();
+      await ndef.write({ records: [{ recordType: 'url', data: urlToWrite }] });
+      setNotice(`✅ ¡Listo! Tarjeta "${card.label}" (${card.tenantName}) grabada físicamente por NFC.`);
+    } catch {
+      setError('No se pudo grabar. Acerca la tarjeta NFC a la espalda del celular (Chrome Android) o usa NFC Tools.');
+    } finally {
+      setNfcWriteBusyId('');
     }
   }
 
@@ -1466,6 +1633,18 @@ export default function SuperAdminPage() {
                   <Receipt className="h-3.5 w-3.5" />
                   Facturas y Recibos ({saasInvoices.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab('nfc')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    rightTab === 'nfc'
+                      ? 'bg-[#EAB308] text-zinc-950'
+                      : 'border border-[#27272A] bg-[#18181B] text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <Wifi className="h-3.5 w-3.5" />
+                  Tarjetas NFC ({nfcCards.length})
+                </button>
               </div>
               <button
                 type="button"
@@ -1548,6 +1727,216 @@ export default function SuperAdminPage() {
                     ))}
                   </div>
                 )}
+              </div>
+            ) : rightTab === 'nfc' ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-emerald-500/35 bg-[#18181B] p-5 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="flex items-center gap-2 text-base font-bold text-white">
+                        <Wifi className="h-5 w-5 text-emerald-400" />
+                        Control Central de Tarjetas Físicas NFC
+                      </h3>
+                      <p className="mt-1 text-xs text-zinc-400">
+                        Solo tú (SuperAdmin) puedes emitir, grabar, pausar o revocar tarjetas NFC físicas. Las barberías solo ven sus tarjetas oficiales y pueden asignarlas a un barbero.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleCreateNfcCard}
+                    className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#27272A] bg-[#121215] p-4 sm:grid-cols-12"
+                  >
+                    <select
+                      value={nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || ''}
+                      onChange={(e) => {
+                        const tid = e.target.value;
+                        setNfcForm((prev) => ({ ...prev, tenantId: tid, barberId: '' }));
+                      }}
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-semibold text-white sm:col-span-3"
+                    >
+                      {tenants.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          💈 {t.name} ({t.invoice_series || 'B001'})
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={nfcForm.barberId}
+                      onChange={(e) => {
+                        const bid = e.target.value;
+                        const activeTid = nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || '';
+                        const found = (barbersByTenant[activeTid] || []).find((b) => b.id === bid);
+                        setNfcForm((prev) => ({
+                          ...prev,
+                          barberId: bid,
+                          label:
+                            found && (!prev.label || prev.label.startsWith('Tarjeta NFC') || prev.label.startsWith('NFC ·'))
+                              ? `NFC · ${found.name}`
+                              : prev.label,
+                        }));
+                      }}
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-semibold text-yellow-300 sm:col-span-3"
+                    >
+                      <option value="">👤 Caja / Recepción</option>
+                      {(barbersByTenant[nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || ''] || []).map((b) => (
+                        <option key={b.id} value={b.id}>
+                          ✂️ {b.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="text"
+                      value={nfcForm.label}
+                      onChange={(e) => setNfcForm((prev) => ({ ...prev, label: e.target.value }))}
+                      placeholder="Nombre (Ej. Tarjeta NFC Caja Principal)"
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-medium text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                    />
+
+                    <select
+                      value={nfcForm.stampsAmount}
+                      onChange={(e) => setNfcForm((prev) => ({ ...prev, stampsAmount: Number(e.target.value) === 2 ? 2 : 1 }))}
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-2.5 py-2 text-xs font-semibold text-white sm:col-span-1"
+                    >
+                      <option value={1}>+1</option>
+                      <option value={2}>+2</option>
+                    </select>
+
+                    <button
+                      type="submit"
+                      disabled={creatingNfc || tenants.length === 0}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 px-3 py-2 text-xs font-bold text-zinc-950 cursor-pointer sm:col-span-2"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {creatingNfc ? 'Creando...' : 'Emitir NFC'}
+                    </button>
+                  </form>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-zinc-400">Filtrar por barbería:</span>
+                      <select
+                        value={nfcFilterTenantId}
+                        onChange={(e) => setNfcFilterTenantId(e.target.value)}
+                        className="rounded-lg border border-[#27272A] bg-[#121215] px-3 py-1.5 text-xs font-medium text-zinc-200"
+                      >
+                        <option value="">Todas las barberías ({nfcCards.length})</option>
+                        {tenants.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({nfcCards.filter((c) => c.tenantId === t.id).length})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {nfcCards.filter((c) => !nfcFilterTenantId || c.tenantId === nfcFilterTenantId).length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[#27272A] py-10 text-center text-xs text-zinc-500">
+                        No hay tarjetas NFC emitidas para este filtro. Usa el formulario superior para emitir y grabar la primera.
+                      </div>
+                    ) : (
+                      nfcCards
+                        .filter((c) => !nfcFilterTenantId || c.tenantId === nfcFilterTenantId)
+                        .map((card) => {
+                          const nfcUrl = getNfcUrl(card);
+                          const tenantBarbers = barbersByTenant[card.tenantId] || [];
+                          return (
+                            <div key={card.id} className="rounded-xl border border-[#27272A] bg-[#121215] p-4 space-y-2.5">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-md bg-yellow-500/15 px-2 py-0.5 text-[11px] font-bold text-yellow-300">
+                                      {card.tenantName}
+                                    </span>
+                                    <span className="text-sm font-bold text-white">{card.label}</span>
+                                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                                      +{card.stampsAmount} sello{card.stampsAmount > 1 ? 's' : ''}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateNfcCard(card.id, { active: !card.active })}
+                                      title="Clic para activar o pausar esta tarjeta"
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                        card.active
+                                          ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                                          : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
+                                      }`}
+                                    >
+                                      {card.active ? 'Activa' : 'Pausada'}
+                                    </button>
+                                  </div>
+                                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                                    <select
+                                      value={card.barberId || ''}
+                                      onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
+                                      className="rounded-md border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[11px] font-semibold text-yellow-300"
+                                    >
+                                      <option value="">👤 Caja / Recepción</option>
+                                      {tenantBarbers.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                          ✂️ {b.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <span className="text-emerald-400/90">
+                                      ⚡ Toque directo · {card.usesCount} uso{card.usesCount === 1 ? '' : 's'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleWritePhysicalNfc(card)}
+                                    disabled={nfcWriteBusyId === card.id}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                                  >
+                                    <Smartphone className="h-3.5 w-3.5" />
+                                    {nfcWriteBusyId === card.id ? 'Acerca tarjeta...' : 'Grabar NFC'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyNfcUrl(card)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-[#27272A] bg-[#18181B] hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 cursor-pointer"
+                                  >
+                                    {copiedNfcId === card.id ? (
+                                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                    Copiar URL
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateNfcCard(card.id, { regenerate: true })}
+                                    title="Revocar y regenerar token NFC"
+                                    className="rounded-lg border border-[#27272A] bg-[#18181B] hover:bg-zinc-800 p-1.5 text-zinc-300 cursor-pointer"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteNfcCard(card.id)}
+                                    title="Eliminar tarjeta NFC"
+                                    className="rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 p-1.5 text-red-400 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <p className="truncate rounded-lg border border-[#27272A] bg-[#0B0B0D] px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
+                                {nfcUrl}
+                              </p>
+                            </div>
+                          );
+                        })
+                    )}
+                  </div>
+                </div>
               </div>
             ) : (
               <>
@@ -1666,6 +2055,14 @@ export default function SuperAdminPage() {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Foto y SEO
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openNfcForTenant(t.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                    >
+                      <Wifi className="h-3.5 w-3.5" />
+                      NFC ({nfcCards.filter((c) => c.tenantId === t.id).length})
                     </button>
                     <button
                       type="button"

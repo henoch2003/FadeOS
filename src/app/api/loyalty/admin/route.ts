@@ -279,7 +279,8 @@ export async function GET() {
     nfcCards: nfcCards.map((n) => ({
       id: n.id,
       label: n.label,
-      nfcToken: n.nfc_token,
+      nfcToken: '',
+      tokenLast4: String(n.nfc_token || '').slice(-4),
       barberId: String(n.barber_id || ''),
       barberName: String(n.barber_name || 'Caja / Recepción'),
       requirePin: Boolean(n.require_pin),

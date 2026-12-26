@@ -82,6 +82,7 @@ interface NfcCardRow {
   id: string;
   label: string;
   nfcToken: string;
+  tokenLast4?: string;
   barberId: string;
   barberName: string;
   requirePin: boolean;
@@ -613,7 +614,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
     </div>
     <div class="body">
       <div class="qr-frame">
-        <img class="qr" src="${qrSrc}" alt="QR Local" />
+        <img class="qr" src="${qrSrc}" alt="QR Local" onerror="this.onerror=null;this.src='https://quickchart.io/qr?size=420&margin=2&dark=0F3D2E&light=FFFFFF&text=' + encodeURIComponent('${publicLoyaltyUrl}')" />
       </div>
       <h2 class="cta">${config.welcomeStamps > 0 ? `Escanea y recibe ${config.welcomeStamps} sellos de regalo` : 'Escanea y crea tu tarjeta VIP'}</h2>
       <p class="sub">Sin instalar apps · Directo en tu celular en 10 segundos</p>
@@ -625,7 +626,32 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
     </div>
     <div class="foot">Tarjeta digital oficial de ${shopName} · FadeOS</div>
   </div>
-  <script>setTimeout(() => window.print(), 500);</script>
+  <script>
+    (function() {
+      var printed = false;
+      function doPrint() {
+        if (printed) return;
+        printed = true;
+        setTimeout(function() { window.print(); }, 250);
+      }
+      var imgs = Array.prototype.slice.call(document.images || []);
+      if (imgs.length === 0) { doPrint(); return; }
+      var remaining = imgs.length;
+      function done() {
+        remaining--;
+        if (remaining <= 0) doPrint();
+      }
+      imgs.forEach(function(img) {
+        if (img.complete && img.naturalWidth > 0) {
+          done();
+        } else {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        }
+      });
+      setTimeout(doPrint, 6000);
+    })();
+  </script>
 </body>
 </html>`);
     win.document.close();
@@ -1408,187 +1434,72 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                 <div>
                   <h3 className="flex items-center gap-2 text-base font-extrabold text-white">
                     <Wifi className="h-5 w-5 text-yellow-400" />
-                    Tarjetas Físicas NFC (Sellador Seguro)
+                    Tarjetas Físicas NFC Oficiales
                   </h3>
                   <p className="mt-1 text-xs text-zinc-400">
-                    Asigna cada tarjeta física NFC a un <strong>barbero específico</strong> y graba su enlace con <strong>NFC Tools</strong> o Chrome Android. Así cada sello registra automáticamente fecha, hora exacta y qué barbero lo dio.
+                    Las tarjetas físicas NFC son <strong>emitidas y grabadas exclusivamente por FadeOS</strong> para proteger tu programa de sellos. Aquí puedes asignar cada tarjeta recibida al barbero responsable para su auditoría.
                   </p>
                 </div>
+                <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-400">
+                  Gestionado por FadeOS
+                </span>
               </div>
-
-              <form onSubmit={handleCreateNfcCard} className="mt-4 grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-12">
-                <select
-                  value={newNfcBarberId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setNewNfcBarberId(id);
-                    const found = barbers.find((b) => b.id === id);
-                    if (found && (!newNfcLabel || newNfcLabel.startsWith('Tarjeta NFC') || newNfcLabel.startsWith('NFC ·'))) {
-                      setNewNfcLabel(`NFC · ${found.name}`);
-                    }
-                  }}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-bold text-yellow-300 sm:col-span-4"
-                >
-                  <option value="">👤 Asignar a: Caja / Recepción</option>
-                  {barbers.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      ✂️ Barbero: {b.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={newNfcLabel}
-                  onChange={(e) => setNewNfcLabel(e.target.value)}
-                  placeholder="Nombre de tarjeta (Ej. NFC Mateo)"
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-yellow-500 sm:col-span-4"
-                />
-                <select
-                  value={newNfcStamps}
-                  onChange={(e) => setNewNfcStamps(Number(e.target.value) === 2 ? 2 : 1)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-white sm:col-span-2"
-                >
-                  <option value={1}>+1 Sello</option>
-                  <option value={2}>+2 Doble</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={creatingNfc}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-500 px-3 py-2.5 text-xs font-black text-black hover:bg-yellow-400 sm:col-span-2"
-                >
-                  <Plus className="h-4 w-4" /> Crear
-                </button>
-              </form>
 
               <div className="mt-4 space-y-3">
                 {nfcCards.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
-                    Aún no creaste ninguna tarjeta NFC. Crea la primera arriba para obtener su URL lista para grabar.
-                  </p>
+                  <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/60 p-5 text-center">
+                    <p className="text-xs font-semibold text-zinc-300">
+                      Aún no tienes tarjetas NFC físicas registradas.
+                    </p>
+                    <p className="mt-1 text-[11px] text-zinc-500">
+                      Solicita tus tarjetas NFC oficiales a soporte FadeOS para activar el sellado por toque directo.
+                    </p>
+                  </div>
                 ) : (
-                  nfcCards.map((card) => {
-                    const nfcUrl = `${origin}/b/${slug}/fidelizacion?nfc=${card.nfcToken}`;
-                    return (
-                      <div key={card.id} className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-extrabold text-white">{card.label}</span>
-                              <span className="rounded-full bg-yellow-500/15 px-2 py-0.5 text-[10px] font-black text-yellow-400">
-                                +{card.stampsAmount} sello{card.stampsAmount > 1 ? 's' : ''}
+                  nfcCards.map((card) => (
+                    <div key={card.id} className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-extrabold text-white">{card.label}</span>
+                            <span className="rounded-full bg-yellow-500/15 px-2 py-0.5 text-[10px] font-black text-yellow-400">
+                              +{card.stampsAmount} sello{card.stampsAmount > 1 ? 's' : ''}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                card.active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'
+                              }`}
+                            >
+                              {card.active ? 'Activa' : 'Pausada'}
+                            </span>
+                            {card.tokenLast4 && (
+                              <span className="rounded-md bg-zinc-950 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                                ID ••••{card.tokenLast4}
                               </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  card.active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'
-                                }`}
-                              >
-                                {card.active ? 'Activa' : 'Pausada'}
-                              </span>
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                              <select
-                                value={card.barberId || ''}
-                                onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
-                                title="Barbero responsable de esta tarjeta NFC"
-                                className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] font-bold text-yellow-300 outline-none focus:border-yellow-500"
-                              >
-                                <option value="">👤 Caja / Recepción</option>
-                                {barbers.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    ✂️ {b.name}
-                                  </option>
-                                ))}
-                              </select>
-                              <span className="text-emerald-400/90">
-                                ⚡ Toque directo (Sin PIN ni factura) · {card.usesCount} usos
-                              </span>
-                              {card.requirePin && (
-                                editingPinId === card.id ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <input
-                                      type="text"
-                                      inputMode="numeric"
-                                      maxLength={6}
-                                      value={editingPinVal}
-                                      onChange={(e) => setEditingPinVal(e.target.value.replace(/\D/g, ''))}
-                                      className="w-20 rounded border border-yellow-500 bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] font-black text-yellow-300 outline-none"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        if (editingPinVal.length >= 4) {
-                                          handleUpdateNfcCard(card.id, { cardPin: editingPinVal });
-                                          setEditingPinId('');
-                                        }
-                                      }}
-                                      className="rounded bg-yellow-500 px-1.5 py-0.5 text-[10px] font-black text-black"
-                                    >
-                                      OK
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingPinId('')}
-                                      className="text-zinc-500 hover:text-zinc-300"
-                                    >
-                                      ✕
-                                    </button>
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingPinId(card.id);
-                                      setEditingPinVal(card.cardPin || config.staffPin);
-                                    }}
-                                    className="rounded-md border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 font-mono text-[11px] font-black text-yellow-300 hover:bg-yellow-500/20"
-                                    title="Clic para cambiar el PIN individual de esta tarjeta"
-                                  >
-                                    PIN: {card.cardPin || config.staffPin} ✎
-                                  </button>
-                                )
-                              )}
-                            </div>
+                            )}
                           </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              onClick={() => handleWritePhysicalNfc(card)}
-                              disabled={nfcWriteBusyId === card.id}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                            <select
+                              value={card.barberId || ''}
+                              onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
+                              title="Barbero responsable de esta tarjeta NFC"
+                              className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-bold text-yellow-300 outline-none focus:border-yellow-500"
                             >
-                              <Smartphone className="h-3.5 w-3.5" />
-                              {nfcWriteBusyId === card.id ? 'Acerca tarjeta...' : 'Grabar NFC'}
-                            </button>
-                            <button
-                              onClick={() => copyText(nfcUrl, card.id, 'URL NFC copiada (pégala en NFC Tools)')}
-                              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-[11px] font-bold text-zinc-200 hover:bg-zinc-700"
-                            >
-                              {copiedId === card.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                              Copiar URL
-                            </button>
-
-                            <button
-                              onClick={() => handleUpdateNfcCard(card.id, { regenerate: true })}
-                              title="Revocar y regenerar token"
-                              className="rounded-lg bg-zinc-800 p-1.5 text-zinc-300 hover:bg-zinc-700"
-                            >
-                              <RefreshCw className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteNfcCard(card.id)}
-                              title="Eliminar tarjeta"
-                              className="rounded-lg bg-red-500/15 p-1.5 text-red-400 hover:bg-red-500/30"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                              <option value="">👤 Caja / Recepción</option>
+                              {barbers.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  ✂️ {b.name}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="text-emerald-400/90">
+                              ⚡ Toque directo · {card.usesCount} uso{card.usesCount === 1 ? '' : 's'}
+                            </span>
                           </div>
                         </div>
-                        <p className="mt-2 truncate rounded-lg bg-zinc-950 px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
-                          {nfcUrl}
-                        </p>
                       </div>
-                    );
-                  })
+                    </div>
+                  ))
                 )}
               </div>
             </div>
@@ -1763,12 +1674,14 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                 {config.stampsRequired} sellos = {config.rewardTitle}
               </div>
 
-              <div className="mx-auto my-5 inline-block rounded-3xl bg-white p-4 shadow-md">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&color=0F3D2E&bgcolor=FFFFFF&data=${encodeURIComponent(publicLoyaltyUrl)}`}
-                  alt="QR del local"
-                  className="h-48 w-48"
-                />
+              <div className="my-5 flex justify-center">
+                <div className="inline-block rounded-3xl bg-white p-4 shadow-md">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&color=0F3D2E&bgcolor=FFFFFF&data=${encodeURIComponent(publicLoyaltyUrl)}`}
+                    alt="QR del local"
+                    className="h-48 w-48"
+                  />
+                </div>
               </div>
 
               <p className="text-xs font-bold text-[#4A6359]">

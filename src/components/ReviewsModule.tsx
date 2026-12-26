@@ -180,7 +180,32 @@ export default function ReviewsModule({ shopName, slug, logoUrl = '', city = '',
     <h2 style="font-size:18px;color:#EAB308;margin:4px 0 6px;font-weight:900;">Escanea y déjanos tu reseña en Google</h2>
     <p style="font-size:12px;color:#A1A1AA;">Toma solo 10 segundos · ¡Gracias por tu preferencia!</p>
   </div>
-  <script>setTimeout(() => window.print(), 500);</script>
+  <script>
+    (function() {
+      var printed = false;
+      function doPrint() {
+        if (printed) return;
+        printed = true;
+        setTimeout(function() { window.print(); }, 250);
+      }
+      var imgs = Array.prototype.slice.call(document.images || []);
+      if (imgs.length === 0) { doPrint(); return; }
+      var remaining = imgs.length;
+      function done() {
+        remaining--;
+        if (remaining <= 0) doPrint();
+      }
+      imgs.forEach(function(img) {
+        if (img.complete && img.naturalWidth > 0) {
+          done();
+        } else {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        }
+      });
+      setTimeout(doPrint, 6000);
+    })();
+  </script>
 </body>
 </html>`);
     win.document.close();
