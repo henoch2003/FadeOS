@@ -1437,7 +1437,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                     Tarjetas Físicas NFC Oficiales
                   </h3>
                   <p className="mt-1 text-xs text-zinc-400">
-                    Las tarjetas físicas NFC son <strong>emitidas y grabadas exclusivamente por FadeOS</strong> para proteger tu programa de sellos. Aquí puedes asignar cada tarjeta recibida al barbero responsable para su auditoría.
+                    Las tarjetas físicas NFC son <strong>emitidas y grabadas exclusivamente por FadeOS</strong>. Solo <strong>Caja / Recepción</strong> está autorizada para sellar clientes con la tarjeta oficial del local.
                   </p>
                 </div>
                 <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-400">
@@ -1479,19 +1479,9 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                             )}
                           </div>
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                            <select
-                              value={card.barberId || ''}
-                              onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
-                              title="Barbero responsable de esta tarjeta NFC"
-                              className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-bold text-yellow-300 outline-none focus:border-yellow-500"
-                            >
-                              <option value="">👤 Caja / Recepción</option>
-                              {barbers.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  ✂️ {b.name}
-                                </option>
-                              ))}
-                            </select>
+                            <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-[11px] font-bold text-yellow-300">
+                              🏛️ Responsable: Caja / Recepción
+                            </span>
                             <span className="text-emerald-400/90">
                               ⚡ Toque directo · {card.usesCount} uso{card.usesCount === 1 ? '' : 's'}
                             </span>

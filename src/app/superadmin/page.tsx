@@ -26,6 +26,7 @@ import {
   Printer,
   Wifi,
   Smartphone,
+  MessageSquare,
 } from 'lucide-react';
 import InstallAppButton from '@/components/InstallAppButton';
 import {
@@ -828,6 +829,29 @@ export default function SuperAdminPage() {
     } catch {
       setError('No se pudo eliminar el comprobante.');
     }
+  }
+
+  function sendSaasInvoiceWhatsApp(inv: SaasInvoiceRow) {
+    const matched = tenants.find((t) => t.id === inv.tenant_id);
+    const digits = String(matched?.whatsapp_phone || '').replace(/\D/g, '');
+    const phone = digits.length === 9 ? `51${digits}` : digits;
+    const brand = platform.siteName || 'FadeOS';
+    const lines = [
+      `🧾 *${inv.doc_type} ${inv.number} · ${brand}*`,
+      `────────────────────`,
+      `*Cliente / Local:* ${inv.tenant_name}`,
+      `*Fecha de emisión:* ${inv.issued_at}`,
+      `*Concepto:* ${inv.concept}`,
+      inv.period_start && inv.period_end ? `*Periodo:* ${inv.period_start} al ${inv.period_end}` : '',
+      `*Método de pago:* ${inv.payment_method}`,
+      `*MONTO PAGADO:* S/ ${Number(inv.amount || 0).toFixed(2)}`,
+      inv.notes ? `*Nota:* ${inv.notes}` : '',
+      `────────────────────`,
+      `¡Gracias por renovar con ${brand}! Tu membresía está activa.`,
+    ].filter(Boolean);
+    const text = encodeURIComponent(lines.join('\n'));
+    const url = phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   function openNfcForTenant(tenantId: string) {
@@ -1709,6 +1733,14 @@ export default function SuperAdminPage() {
                           </span>
                           <button
                             type="button"
+                            onClick={() => sendSaasInvoiceWhatsApp(inv)}
+                            title="Enviar comprobante por WhatsApp"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 cursor-pointer"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => printSaasInvoice(inv, platform)}
                             className="inline-flex items-center gap-1 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-2.5 py-1.5 text-xs font-semibold text-zinc-950 cursor-pointer"
                           >
@@ -1738,7 +1770,7 @@ export default function SuperAdminPage() {
                         Control Central de Tarjetas Físicas NFC
                       </h3>
                       <p className="mt-1 text-xs text-zinc-400">
-                        Solo tú (SuperAdmin) puedes emitir, grabar, pausar o revocar tarjetas NFC físicas. Las barberías solo ven sus tarjetas oficiales y pueden asignarlas a un barbero.
+                        Solo tú (SuperAdmin) puedes emitir, grabar, pausar o revocar tarjetas NFC físicas. Cada tarjeta queda asignada exclusivamente a <strong>Caja / Recepción</strong> para evitar abuso de sellos.
                       </p>
                     </div>
                   </div>
@@ -1753,7 +1785,7 @@ export default function SuperAdminPage() {
                         const tid = e.target.value;
                         setNfcForm((prev) => ({ ...prev, tenantId: tid, barberId: '' }));
                       }}
-                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-semibold text-white sm:col-span-3"
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-semibold text-white sm:col-span-4"
                     >
                       {tenants.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -1762,37 +1794,12 @@ export default function SuperAdminPage() {
                       ))}
                     </select>
 
-                    <select
-                      value={nfcForm.barberId}
-                      onChange={(e) => {
-                        const bid = e.target.value;
-                        const activeTid = nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || '';
-                        const found = (barbersByTenant[activeTid] || []).find((b) => b.id === bid);
-                        setNfcForm((prev) => ({
-                          ...prev,
-                          barberId: bid,
-                          label:
-                            found && (!prev.label || prev.label.startsWith('Tarjeta NFC') || prev.label.startsWith('NFC ·'))
-                              ? `NFC · ${found.name}`
-                              : prev.label,
-                        }));
-                      }}
-                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-semibold text-yellow-300 sm:col-span-3"
-                    >
-                      <option value="">👤 Caja / Recepción</option>
-                      {(barbersByTenant[nfcForm.tenantId || nfcFilterTenantId || tenants[0]?.id || ''] || []).map((b) => (
-                        <option key={b.id} value={b.id}>
-                          ✂️ {b.name}
-                        </option>
-                      ))}
-                    </select>
-
                     <input
                       type="text"
                       value={nfcForm.label}
                       onChange={(e) => setNfcForm((prev) => ({ ...prev, label: e.target.value }))}
-                      placeholder="Nombre (Ej. Tarjeta NFC Caja Principal)"
-                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-medium text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                      placeholder="Nombre (Ej. Tarjeta NFC Caja / Recepción)"
+                      className="rounded-lg border border-[#27272A] bg-[#18181B] px-3 py-2 text-xs font-medium text-white outline-none focus:border-emerald-500 sm:col-span-5"
                     />
 
                     <select
@@ -1869,18 +1876,9 @@ export default function SuperAdminPage() {
                                     </button>
                                   </div>
                                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                                    <select
-                                      value={card.barberId || ''}
-                                      onChange={(e) => handleUpdateNfcCard(card.id, { barberId: e.target.value })}
-                                      className="rounded-md border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[11px] font-semibold text-yellow-300"
-                                    >
-                                      <option value="">👤 Caja / Recepción</option>
-                                      {tenantBarbers.map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                          ✂️ {b.name}
-                                        </option>
-                                      ))}
-                                    </select>
+                                    <span className="rounded-md border border-[#27272A] bg-[#18181B] px-2.5 py-0.5 text-[11px] font-semibold text-yellow-300">
+                                      🏛️ Solo Caja / Recepción
+                                    </span>
                                     <span className="text-emerald-400/90">
                                       ⚡ Toque directo · {card.usesCount} uso{card.usesCount === 1 ? '' : 's'}
                                     </span>

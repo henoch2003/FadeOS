@@ -499,12 +499,43 @@ function escapePrintHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function openInvoiceWhatsApp(
+  inv: Invoice,
+  businessName: string,
+  city: string,
+  slug: string,
+  phoneRaw?: string
+) {
+  const digits = String(phoneRaw || '').replace(/\D/g, '');
+  const phone = digits.length === 9 ? `51${digits}` : digits;
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const publicUrl = slug ? `${origin}/b/${slug}` : origin;
+  const lines = [
+    `🧾 *COMPROBANTE DE PAGO · ${businessName}*`,
+    city ? `📍 ${city}` : '',
+    `────────────────────`,
+    `*Comprobante:* ${inv.number}`,
+    `*Fecha:* ${inv.date}`,
+    `*Cliente:* ${inv.clientName}`,
+    `*Detalle:* ${inv.concept || 'Servicio de barbería'}`,
+    `*Pago:* ${inv.paymentMethod} (${inv.status})`,
+    `*TOTAL:* ${formatPEN(inv.amount)}`,
+    `────────────────────`,
+    `¡Gracias por tu preferencia! 🙌`,
+    publicUrl ? `Reserva o mira tus sellos VIP aquí: ${publicUrl}` : '',
+  ].filter(Boolean);
+  const text = encodeURIComponent(lines.join('\n'));
+  const url = phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 function downloadInvoicePdf(
   invoice: Invoice,
   businessName: string,
   address: string,
   logoUrl?: string,
-  slug?: string
+  slug?: string,
+  clientPhone?: string
 ) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const profileUrl = slug ? `${origin}/b/${slug}/fidelizacion` : origin;
@@ -559,6 +590,11 @@ function downloadInvoicePdf(
     .toolbar { width: 100%; max-width: 310px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 10px; font-family: system-ui, sans-serif; }
     .btn { border: 1px solid #27272A; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 11px; cursor: pointer; background: #FFFFFF; color: #000000; }
     .btn-primary { background: #000000; color: #FFFFFF; }
+    .btn-wa { background: #16A34A; color: #FFFFFF; border-color: #15803D; }
+    .wa-bar { width: 100%; max-width: 310px; display: flex; gap: 6px; margin-bottom: 10px; font-family: system-ui, sans-serif; }
+    .wa-input { flex: 1; border: 1px solid #D4D4D8; border-radius: 8px; padding: 6px 8px; font-size: 11px; background: #FFFFFF; color: #000000; }
+    .copy-banner { display: none; text-align: center; font-size: 11px; font-weight: 900; border: 1.5px solid #000000; padding: 3px 6px; margin-bottom: 6px; letter-spacing: 0.6px; }
+    .ticket.is-copy .copy-banner { display: block; }
     .ticket { width: 76mm; background: #FFFFFF; color: #000000; padding: 10px 8px 14px; border: 1px dashed #A1A1AA; }
     .ticket.w58 { width: 54mm; font-size: 10px; }
     .center { text-align: center; }
@@ -579,7 +615,7 @@ function downloadInvoicePdf(
     .foot { font-size: 10px; text-align: center; line-height: 1.4; margin-top: 4px; }
     @media print {
       body { background: #FFFFFF; padding: 0; }
-      .toolbar { display: none !important; }
+      .toolbar, .wa-bar { display: none !important; }
       .ticket { border: 0; padding: 4mm 3mm; }
     }
   </style>
@@ -591,12 +627,19 @@ function downloadInvoicePdf(
       <button class="btn" onclick="document.getElementById('tk').classList.add('w58')">58mm</button>
     </div>
     <div style="display:flex;gap:4px;">
-      <button class="btn btn-primary" onclick="window.print()">Imprimir</button>
+      <button class="btn btn-primary" onclick="document.getElementById('tk').classList.remove('is-copy'); window.print()">Imprimir</button>
+      <button class="btn" onclick="document.getElementById('tk').classList.add('is-copy'); window.print()">Sacar Copia</button>
       <button class="btn" onclick="window.close()">Cerrar</button>
     </div>
   </div>
 
+  <div class="wa-bar">
+    <input id="waPhone" class="wa-input" type="tel" value="${escapePrintHtml(clientPhone || '')}" placeholder="WhatsApp cliente (ej. 987654321)" />
+    <button class="btn btn-wa" onclick="sendVoucherWa()">Enviar WhatsApp</button>
+  </div>
+
   <div id="tk" class="ticket">
+    <div class="copy-banner">*** COPIA DE COMPROBANTE ***</div>
     <div class="center">
       ${logoBlock}
       <p class="shop">${escapePrintHtml(businessName)}</p>
@@ -642,6 +685,29 @@ function downloadInvoicePdf(
     </div>
   </div>
   <script>setTimeout(() => window.print(), 450);</script>
+  <script>
+    function sendVoucherWa() {
+      var raw = (document.getElementById('waPhone') ? document.getElementById('waPhone').value : '').replace(/\D/g, '');
+      var phone = raw.length === 9 ? '51' + raw : raw;
+      var msg = [
+        '🧾 *COMPROBANTE DE PAGO · ' + ${JSON.stringify(businessName)} + '*',
+        ${JSON.stringify(address || '')} ? '📍 ' + ${JSON.stringify(address || '')} : '',
+        '────────────────────',
+        '*Comprobante:* ' + ${JSON.stringify(invoice.number)},
+        '*Fecha:* ' + ${JSON.stringify(invoice.date)},
+        '*Cliente:* ' + ${JSON.stringify(invoice.clientName)},
+        '*Detalle:* ' + ${JSON.stringify(invoice.concept || 'Servicio de barbería')},
+        '*Pago:* ' + ${JSON.stringify(invoice.paymentMethod)} + ' (' + ${JSON.stringify(invoice.status)} + ')',
+        '*TOTAL:* S/ ' + ${JSON.stringify(invoice.amount.toFixed(2))},
+        '────────────────────',
+        '¡Gracias por tu preferencia! 🙌'
+      ].filter(Boolean).join('\n');
+      var url = phone
+        ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg)
+        : 'https://wa.me/?text=' + encodeURIComponent(msg);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  </script>
 </body>
 </html>`);
   win.document.close();
@@ -3300,17 +3366,43 @@ export default function App() {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                downloadInvoicePdf(inv, activeTenant.name, agentConfig.address || activeTenant.city, activeTenant.logoUrl, activeTenant.slug);
-                                showToast(`Descargando ${inv.number}.pdf`);
-                              }}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/20 cursor-pointer"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              PDF
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const matchedClient = clients.find(
+                                    (c) => c.name.trim().toLowerCase() === inv.clientName.trim().toLowerCase()
+                                  );
+                                  openInvoiceWhatsApp(
+                                    inv,
+                                    activeTenant.name,
+                                    agentConfig.address || activeTenant.city,
+                                    activeTenant.slug,
+                                    matchedClient?.phone
+                                  );
+                                  showToast(`Abriendo WhatsApp con ${inv.number}`);
+                                }}
+                                title="Enviar comprobante por WhatsApp"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-400 hover:bg-emerald-500/25 cursor-pointer"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                WhatsApp
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const matchedClient = clients.find(
+                                    (c) => c.name.trim().toLowerCase() === inv.clientName.trim().toLowerCase()
+                                  );
+                                  downloadInvoicePdf(inv, activeTenant.name, agentConfig.address || activeTenant.city, activeTenant.logoUrl, activeTenant.slug, matchedClient?.phone);
+                                  showToast(`Abriendo voucher ${inv.number}`);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-xs font-semibold text-yellow-400 hover:bg-yellow-500/20 cursor-pointer"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Voucher
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
