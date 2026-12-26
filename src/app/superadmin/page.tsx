@@ -832,18 +832,19 @@ export default function SuperAdminPage() {
   }
 
   function sendSaasInvoiceWhatsApp(inv: SaasInvoiceRow) {
-    const matched = tenants.find((t) => t.id === inv.tenant_id);
+    const matched = tenants.find((t) => t.id === inv.tenantId);
     const digits = String(matched?.whatsapp_phone || '').replace(/\D/g, '');
     const phone = digits.length === 9 ? `51${digits}` : digits;
     const brand = platform.siteName || 'FadeOS';
+    const docLabel = inv.number.startsWith('F') ? 'FACTURA' : 'RECIBO';
     const lines = [
-      `🧾 *${inv.doc_type} ${inv.number} · ${brand}*`,
+      `🧾 *${docLabel} ${inv.number} · ${brand}*`,
       `────────────────────`,
-      `*Cliente / Local:* ${inv.tenant_name}`,
-      `*Fecha de emisión:* ${inv.issued_at}`,
+      `*Cliente / Local:* ${inv.tenantName}`,
+      `*Fecha de emisión:* ${inv.issuedDate}`,
       `*Concepto:* ${inv.concept}`,
-      inv.period_start && inv.period_end ? `*Periodo:* ${inv.period_start} al ${inv.period_end}` : '',
-      `*Método de pago:* ${inv.payment_method}`,
+      inv.periodFrom && inv.periodTo ? `*Periodo:* ${inv.periodFrom} al ${inv.periodTo}` : '',
+      `*Método de pago:* ${inv.paymentMethod}`,
       `*MONTO PAGADO:* S/ ${Number(inv.amount || 0).toFixed(2)}`,
       inv.notes ? `*Nota:* ${inv.notes}` : '',
       `────────────────────`,
