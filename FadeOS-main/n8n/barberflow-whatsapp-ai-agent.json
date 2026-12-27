@@ -1,0 +1,133 @@
+{
+  "name": "BarberFlow — Agente IA WhatsApp / Instagram",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook WhatsApp / IG",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "path": "barberflow-whatsapp-in",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Cargar Config & Precios BarberFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.BARBERFLOW_APP_URL }}/api/webhooks/n8n/inbound?tenant={{ $json.tenant || 'royal-cut' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-barberflow-secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Preparar Prompt del Agente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "systemPrompt",
+              "type": "string",
+              "value": "=Eres el asistente de {{ $json.agent.business_name }}. Tono: {{ $json.agent.tone }}. Horario: {{ $json.agent.open_time }} a {{ $json.agent.close_time }}. Dirección: {{ $json.agent.address }}. Servicios activos: {{ JSON.stringify($json.services) }}."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Crear Reserva en BarberFlow (Tool / HTTP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BARBERFLOW_APP_URL }}/api/webhooks/n8n/inbound",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-barberflow-secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"action\": \"create_booking\",\n  \"tenant\": \"royal-cut\",\n  \"clientName\": \"{{ $json.clientName }}\",\n  \"clientPhone\": \"{{ $json.clientPhone }}\",\n  \"serviceName\": \"{{ $json.serviceName }}\",\n  \"date\": \"{{ $json.date }}\",\n  \"time\": \"{{ $json.time }}\"\n}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook WhatsApp / IG": {
+      "main": [
+        [
+          {
+            "node": "Cargar Config & Precios BarberFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Config & Precios BarberFlow": {
+      "main": [
+        [
+          {
+            "node": "Preparar Prompt del Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Prompt del Agente": {
+      "main": [
+        [
+          {
+            "node": "Crear Reserva en BarberFlow (Tool / HTTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

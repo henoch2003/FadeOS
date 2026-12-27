@@ -1,0 +1,153 @@
+{
+  "name": "BarberFlow — Eventos Automáticos (Reservas, Tienda y Facturas)",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook Eventos BarberFlow",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "path": "barberflow-eventos",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Validar Secreto",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.headers['x-barberflow-secret'] }}",
+              "operation": "equals",
+              "value2": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Enrutar por Tipo de Evento",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        680,
+        260
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "booking.created",
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.body.event }}",
+                    "value2": "booking.created"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "order.created",
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.body.event }}",
+                    "value2": "order.created"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "invoice.created",
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.body.event }}",
+                    "value2": "invoice.created"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Mensaje Confirmación WhatsApp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        940,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "whatsappText",
+              "type": "string",
+              "value": "=💈 ¡Hola {{ $json.body.data.clientName }}! Tu turno de {{ $json.body.data.serviceName }} quedó registrado para el {{ $json.body.data.date }} a las {{ $json.body.data.time }} con {{ $json.body.data.barberName }}."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Eventos BarberFlow": {
+      "main": [
+        [
+          {
+            "node": "Validar Secreto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Secreto": {
+      "main": [
+        [
+          {
+            "node": "Enrutar por Tipo de Evento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Enrutar por Tipo de Evento": {
+      "main": [
+        [
+          {
+            "node": "Mensaje Confirmación WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
