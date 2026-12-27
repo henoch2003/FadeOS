@@ -154,7 +154,6 @@ export async function GET(req: Request) {
         avatarBg: b.avatar_bg,
         imageUrl: b.image_url || '',
         accountEmail: isBarberRole ? '' : (b.account_email || ''),
-        imageUrl: b.image_url || '',
       })),
       clients: (isBarberRole ? [] : clients).map((c) => ({
         id: c.id,
@@ -166,7 +165,7 @@ export async function GET(req: Request) {
         totalSpent: Number(c.total_spent),
         rating: Number(c.rating),
       })),
-      bookings: bookings.map((bk) => ({
+      bookings: filteredBookings.map((bk) => ({
         id: bk.id,
         clientId: bk.client_id || '',
         clientName: bk.client_name,
@@ -191,7 +190,7 @@ export async function GET(req: Request) {
         tag: p.tag || undefined,
         imageUrl: p.image_url || '',
       })),
-      socials: socials.map((sc) => ({
+      socials: (isBarberRole ? [] : socials).map((sc) => ({
         id: sc.id,
         platform: sc.platform,
         label: sc.label,
