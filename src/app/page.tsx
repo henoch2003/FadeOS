@@ -1619,6 +1619,29 @@ export default function App() {
   // LOGIN VIEW (/login)
   // ============================================================================
 
+  // Sync browser tab title, favicon, apple-touch-icon and PWA manifest to the active company
+  useEffect(() => {
+    if (!isAuthenticated || !activeTenant?.slug) return;
+    const slugEnc = encodeURIComponent(activeTenant.slug);
+    const ver = encodeURIComponent((activeTenant.logoUrl || '').slice(-12) || activeTenant.name);
+    document.title = activeTenant.name || 'FadeOS';
+    const iconHref = `/api/og-image/${slugEnc}?kind=logo&size=192&v=${ver}`;
+    const manifestHref = `/api/manifest?admin=1&slug=${slugEnc}&v=${ver}`;
+
+    const setLink = (rel: string, href: string) => {
+      let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+      if (!el) {
+        el = document.createElement('link');
+        el.rel = rel;
+        document.head.appendChild(el);
+      }
+      if (el.getAttribute('href') !== href) el.setAttribute('href', href);
+    };
+    setLink('manifest', manifestHref);
+    setLink('icon', iconHref);
+    setLink('apple-touch-icon', iconHref);
+  }, [isAuthenticated, activeTenant.slug, activeTenant.name, activeTenant.logoUrl]);
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex items-center justify-center p-4 font-sans">
@@ -1841,29 +1864,6 @@ export default function App() {
   }
 
   const activePal = PANEL_PALETTES[panelPalette] || PANEL_PALETTES['oro-grafito'];
-  // Sync browser tab title, favicon, apple-touch-icon and PWA manifest to the active company
-  useEffect(() => {
-    if (!isAuthenticated || !activeTenant?.slug) return;
-    const slugEnc = encodeURIComponent(activeTenant.slug);
-    const ver = encodeURIComponent((activeTenant.logoUrl || '').slice(-12) || activeTenant.name);
-    document.title = activeTenant.name || 'FadeOS';
-    const iconHref = `/api/og-image/${slugEnc}?kind=logo&size=192&v=${ver}`;
-    const manifestHref = `/api/manifest?admin=1&slug=${slugEnc}&v=${ver}`;
-
-    const setLink = (rel: string, href: string) => {
-      let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-      if (!el) {
-        el = document.createElement('link');
-        el.rel = rel;
-        document.head.appendChild(el);
-      }
-      if (el.getAttribute('href') !== href) el.setAttribute('href', href);
-    };
-    setLink('manifest', manifestHref);
-    setLink('icon', iconHref);
-    setLink('apple-touch-icon', iconHref);
-  }, [isAuthenticated, activeTenant.slug, activeTenant.name, activeTenant.logoUrl]);
-
 
   return (
     <div className="fadeos-themed min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans">
