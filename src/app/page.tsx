@@ -791,23 +791,6 @@ function KpiCard({
   icon: React.ElementType;
   subtitle?: string;
 }) {
-  if (String(currentUser.role || '').toLowerCase() === 'barber') {
-    const myBarber = barbers.find((b) => b.id === currentUser.barberId) || barbers[0] || null;
-    return (
-      <BarberQueueView
-        shopName={activeTenant?.name || platformBrand.siteName}
-        shopLogo={activeTenant?.logoUrl}
-        userName={currentUser.name}
-        barber={myBarber}
-        initialBookings={bookings}
-        onLogout={() => {
-          void apiCall('/api/auth/logout', 'POST');
-          setIsAuthenticated(false);
-        }}
-      />
-    );
-  }
-
   return (
     <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 transition-colors hover:border-yellow-500/30">
       <div className="flex items-start justify-between gap-3">
@@ -1182,22 +1165,87 @@ export default function App() {
     );
   }, [clients, clientQuery]);
 
+  const todayLima = useMemo(
+    () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' }),
+    []
+  );
+
   const billingStats = useMemo(() => {
-    const today = '2026-12-24';
-    const todayTotal = invoices.filter((i) => i.date === today && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const monthPrefix = todayLima.slice(0, 7);
+    const todayTotal = invoices.filter((i) => i.date === todayLima && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const monthTotal = invoices.filter((i) => String(i.date || '').startsWith(monthPrefix) && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
     const paidTotal = invoices.filter((i) => i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
     const pendingTotal = invoices.filter((i) => i.status !== 'Pagada').reduce((a, b) => a + b.amount, 0);
     const grandTotal = invoices.reduce((a, b) => a + b.amount, 0);
-    return { todayTotal, paidTotal, pendingTotal, grandTotal };
-  }, [invoices]);
+    return { todayTotal, monthTotal, paidTotal, pendingTotal, grandTotal };
+  }, [invoices, todayLima]);
+
+  const realDashboard = useMemo(() => {
+    const todayBookings = bookings
+      .filter((b) => b.date === todayLima && b.status !== 'Cancelada')
+      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+    const completedTodayCount = todayBookings.filter((b) => b.status === 'Completada').length;
+    const activeBarbersCount = barbers.filter((b) => b.attendance !== 'Descanso').length;
+    const capacity = Math.max(1, activeBarbersCount * 10);
+    const occupancyPct = activeBarbersCount > 0 ? Math.min(100, Math.round((todayBookings.length / capacity) * 100)) : 0;
+
+    // Last 6 months real revenue from paid invoices
+    const [cy, cm] = todayLima.split('-').map(Number);
+    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const revenueSeries = Array.from({ length: 6 }, (_, idx) => {
+      const dt = new Date(Date.UTC(cy || 2026, (cm || 1) - 1 - (5 - idx), 1));
+      const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = monthNames[dt.getUTCMonth()] || key;
+      let ingresos = 0;
+      let tienda = 0;
+      for (const inv of invoices) {
+        if (inv.status !== 'Pagada' || !String(inv.date || '').startsWith(key)) continue;
+        const isStore = /tienda|web-|fac-/i.test(`${inv.concept || ''} ${inv.number || ''}`);
+        if (isStore) tienda += Number(inv.amount || 0);
+        else ingresos += Number(inv.amount || 0);
+      }
+      return { month: label, ingresos: Math.round(ingresos * 100) / 100, tienda: Math.round(tienda * 100) / 100 };
+    });
+
+    // Weekly distribution (Lun..Dom) from real non-cancelled bookings
+    const dayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    let totalValidBookings = 0;
+    for (const b of bookings) {
+      if (b.status === 'Cancelada' || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) continue;
+      const [y, m, d] = b.date.split('-').map(Number);
+      const dow = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay(); // 0=Sun..6=Sat
+      const idx = dow === 0 ? 6 : dow - 1;
+      counts[idx] += 1;
+      totalValidBookings += 1;
+    }
+    const weeklyBookings = dayLabels.map((day, idx) => ({ day, reservas: counts[idx] }));
+
+    return {
+      todayBookings,
+      completedTodayCount,
+      activeBarbersCount,
+      occupancyPct,
+      revenueSeries,
+      weeklyBookings,
+      totalValidBookings,
+    };
+  }, [bookings, invoices, barbers, todayLima]);
 
   const teamStats = useMemo(() => {
     const active = barbers.filter((b) => b.attendance !== 'Descanso').length;
     const avgRating = barbers.length ? barbers.reduce((a, b) => a + b.rating, 0) / barbers.length : 0;
-    const revToday = barbers.reduce((a, b) => a + b.revenueToday, 0);
-    const commToday = barbers.reduce((a, b) => a + (b.revenueToday * b.commissionPct) / 100, 0);
-    return { active, avgRating, revToday, commToday };
-  }, [barbers]);
+    const totalReviews = barbers.reduce((a, b) => a + Number(b.reviews || 0), 0);
+    const avgCommPct = barbers.length ? barbers.reduce((a, b) => a + Number(b.commissionPct || 0), 0) / barbers.length : 0;
+    const todayValid = bookings.filter((b) => b.date === todayLima && b.status !== 'Cancelada');
+    const revToday = todayValid.reduce((a, b) => a + Number(b.price || 0), 0);
+    const commToday = todayValid.reduce((a, b) => {
+      const br = barbers.find((x) => x.id === b.barberId);
+      const pct = Number(br?.commissionPct ?? avgCommPct) / 100;
+      return a + Number(b.price || 0) * pct;
+    }, 0);
+    return { active, avgRating, totalReviews, avgCommPct, revToday, commToday };
+  }, [barbers, bookings, todayLima]);
 
   const clientStats = useMemo(() => {
     const total = clients.length;
@@ -1901,6 +1949,23 @@ export default function App() {
     );
   }
 
+  if (String(currentUser.role || '').toLowerCase() === 'barber') {
+    const myBarber = barbers.find((b) => b.id === currentUser.barberId) || barbers[0] || null;
+    return (
+      <BarberQueueView
+        shopName={activeTenant?.name || platformBrand.siteName}
+        shopLogo={activeTenant?.logoUrl}
+        userName={currentUser.name}
+        barber={myBarber}
+        initialBookings={bookings}
+        onLogout={() => {
+          void apiCall('/api/auth/logout', 'POST');
+          setIsAuthenticated(false);
+        }}
+      />
+    );
+  }
+
   const activePal = PANEL_PALETTES[panelPalette] || PANEL_PALETTES['oro-grafito'];
 
   return (
@@ -2278,31 +2343,27 @@ export default function App() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
                   title="Ingresos del mes"
-                  value={formatPEN(23480 + billingStats.todayTotal)}
-                  delta="+18.4%"
+                  value={formatPEN(billingStats.monthTotal)}
                   icon={DollarSign}
-                  subtitle="vs. mes anterior"
+                  subtitle={`Hoy: ${formatPEN(billingStats.todayTotal)}`}
                 />
                 <KpiCard
                   title="Reservas de hoy"
-                  value={String(bookings.filter((b) => b.date === '2026-12-24').length)}
-                  delta="+12.5%"
+                  value={String(realDashboard.todayBookings.length)}
                   icon={CalendarDays}
-                  subtitle="4 barberos activos"
+                  subtitle={`${realDashboard.activeBarbersCount} barberos activos`}
                 />
                 <KpiCard
                   title="Clientes totales"
-                  value={String(clients.length + 318)}
-                  delta="+9.2%"
+                  value={String(clients.length)}
                   icon={UserCheck}
-                  subtitle="24 nuevos este mes"
+                  subtitle={`${realDashboard.totalValidBookings} turnos registrados`}
                 />
                 <KpiCard
-                  title="Tasa de ocupación"
-                  value="87.5%"
-                  delta="+4.8%"
+                  title="Ocupación hoy"
+                  value={`${realDashboard.occupancyPct}%`}
                   icon={TrendingUp}
-                  subtitle="Horario pico 16:00–19:00"
+                  subtitle={`${realDashboard.completedTodayCount} completadas hoy`}
                 />
               </div>
 
@@ -2320,7 +2381,7 @@ export default function App() {
                   </div>
                   <div className="relative h-72 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={REVENUE_SERIES}>
+                      <LineChart data={realDashboard.revenueSeries}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#27272A" />
                         <XAxis dataKey="month" stroke="#71717A" fontSize={12} />
                         <YAxis stroke="#71717A" fontSize={12} />
@@ -2341,11 +2402,11 @@ export default function App() {
                       <h3 className="text-sm font-semibold text-white">Volumen de Reservas por Día</h3>
                       <p className="text-xs text-zinc-400">Distribución semanal de turnos atendidos</p>
                     </div>
-                    <span className="text-xs text-zinc-400">Total: 202 turnos</span>
+                    <span className="text-xs text-zinc-400">Total: {realDashboard.totalValidBookings} turnos</span>
                   </div>
                   <div className="relative h-72 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={WEEKLY_BOOKINGS}>
+                      <BarChart data={realDashboard.weeklyBookings}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#27272A" />
                         <XAxis dataKey="day" stroke="#71717A" fontSize={12} />
                         <YAxis stroke="#71717A" fontSize={12} />
@@ -2373,7 +2434,11 @@ export default function App() {
                     </button>
                   </div>
                   <div className="space-y-2.5">
-                    {bookings.slice(0, 4).map((b) => (
+                    {realDashboard.todayBookings.length === 0 ? (
+                      <div className="rounded-lg border border-[#27272A] bg-[#121215] px-4 py-6 text-center text-xs text-zinc-400">
+                        Sin reservas registradas para hoy ({todayLima}).
+                      </div>
+                    ) : realDashboard.todayBookings.slice(0, 5).map((b) => (
                       <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span className="rounded-md bg-yellow-500/15 px-2.5 py-1 text-xs font-bold text-yellow-400">
@@ -3155,10 +3220,10 @@ export default function App() {
           {section === 'equipo' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard title="Barberos Activos" value={`${teamStats.active}/${barbers.length}`} delta="100%" icon={Users} subtitle="En turno hoy" />
-                <KpiCard title="Rating Promedio" value={teamStats.avgRating.toFixed(1)} delta="+0.2" icon={Star} subtitle="430 reseñas totales" />
-                <KpiCard title="Ingresos Hoy" value={formatPEN(teamStats.revToday)} delta="+14.2%" icon={DollarSign} subtitle="Servicios acumulados" />
-                <KpiCard title="Comisiones Hoy" value={formatPEN(teamStats.commToday)} icon={Award} subtitle="Promedio 42.5%" />
+                <KpiCard title="Barberos Activos" value={`${teamStats.active}/${barbers.length}`} icon={Users} subtitle="En turno hoy" />
+                <KpiCard title="Rating Promedio" value={teamStats.avgRating.toFixed(1)} icon={Star} subtitle={`${teamStats.totalReviews} reseñas totales`} />
+                <KpiCard title="Ingresos Hoy" value={formatPEN(teamStats.revToday)} icon={DollarSign} subtitle="Turnos de hoy" />
+                <KpiCard title="Comisiones Hoy" value={formatPEN(teamStats.commToday)} icon={Award} subtitle={`Promedio ${teamStats.avgCommPct.toFixed(1)}%`} />
               </div>
 
               <div className="flex items-center gap-2 border-b border-[#27272A] pb-3">
@@ -3397,10 +3462,10 @@ export default function App() {
           {section === 'facturacion' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard title="Ingresos Hoy" value={formatPEN(billingStats.todayTotal)} delta="+16%" icon={DollarSign} />
-                <KpiCard title="Ingresos del Mes" value={formatPEN(billingStats.paidTotal + 22800)} delta="+18.4%" icon={TrendingUp} />
-                <KpiCard title="Pendiente de Cobro" value={formatPEN(billingStats.pendingTotal)} positive={false} icon={AlertCircle} />
-                <KpiCard title="Total Facturado" value={formatPEN(billingStats.grandTotal + 22800)} icon={Receipt} />
+                <KpiCard title="Ingresos Hoy" value={formatPEN(billingStats.todayTotal)} icon={DollarSign} subtitle="Boletas pagadas hoy" />
+                <KpiCard title="Ingresos del Mes" value={formatPEN(billingStats.monthTotal)} icon={TrendingUp} subtitle="Mes en curso" />
+                <KpiCard title="Pendiente de Cobro" value={formatPEN(billingStats.pendingTotal)} positive={false} icon={AlertCircle} subtitle="Por cobrar" />
+                <KpiCard title="Total Facturado" value={formatPEN(billingStats.grandTotal)} icon={Receipt} subtitle={`${invoices.length} comprobantes`} />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
