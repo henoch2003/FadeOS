@@ -281,7 +281,8 @@ export async function POST(req: Request) {
         stamps_current = ${nextStamps},
         stamps_lifetime = stamps_lifetime + ${amount},
         visits_count = visits_count + 1,
-        last_visit_at = NOW()
+        last_visit_at = NOW(),
+        last_stamped_at = NOW()
       WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
     `;
     await sql`

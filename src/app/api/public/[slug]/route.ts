@@ -275,13 +275,21 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
   }
 
-  const id = `bk-web-${Date.now()}`;
-  await sql`
-    INSERT INTO bookings (id, tenant_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
-    VALUES (${id}, ${tenantId}, ${clientName}, ${clientPhone}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Confirmada', 'web-publica')
-  `;
+  const id = `bk-web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  try {
+    await sql`
+      INSERT INTO bookings (id, tenant_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
+      VALUES (${id}, ${tenantId}, ${clientName}, ${clientPhone}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Confirmada', 'web-publica')
+    `;
+  } catch (err: unknown) {
+    const pgCode = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    if (pgCode === '23505') {
+      return NextResponse.json({ error: 'Ese horario acaba de ser reservado. Elige otra hora.' }, { status: 409 });
+    }
+    throw err;
+  }
   if (clientPhoneRaw) {
-    const cId = `c-web-${Date.now()}`;
+    const cId = `c-web-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     await sql`
       INSERT INTO clients (id, tenant_id, name, phone, visits, last_visit, total_spent, rating)
       VALUES (${cId}, ${tenantId}, ${clientName}, ${clientPhoneRaw}, 1, ${date}, ${Number(srv.price)}, 5.0)

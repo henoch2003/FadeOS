@@ -305,7 +305,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
     const card = nRows[0];
 
-    if (false && card.require_pin) {
+    if (card.require_pin) {
       const cardSpecificPin = String(card.card_pin || '').trim();
       const expectedPin = cardSpecificPin.length >= 4 ? cardSpecificPin : (cfg.staffPin || '1234');
       const a = Buffer.from(pin);
@@ -370,7 +370,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     let linkedInvoiceNumber = '';
     let linkedBarberId = '';
     let linkedBarberName = '';
-    const needsServiceLink = false;
+    const needsServiceLink = Boolean(card.require_service_link);
 
     const memberNameLower = String(m.name || '').trim().toLowerCase();
     const firstWord = memberNameLower.split(/\s+/)[0] || memberNameLower;

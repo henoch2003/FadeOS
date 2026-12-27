@@ -13,7 +13,7 @@ export function getSql() {
   return neon(url);
 }
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 let initialized = false;
 let initPromise: Promise<void> | null = null;
@@ -345,6 +345,11 @@ export async function ensureDbReady() {
     await sql`CREATE INDEX IF NOT EXISTS idx_loyalty_nfc_tenant_token ON loyalty_nfc_cards (tenant_id, nfc_token)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_reviews_tenant_date ON review_submissions (tenant_id, created_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_saas_invoices_tenant ON saas_invoices (tenant_id, created_at DESC)`;
+    try {
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_unique_active_slot ON bookings (tenant_id, barber_id, booking_date, booking_time) WHERE status <> 'Cancelada' AND barber_id IS NOT NULL AND barber_id <> ''`;
+    } catch {
+      // Skip if legacy duplicate active slots already exist in DB
+    }
 
     // Seed initial demo tenant only once (never re-seed after founder deletes demos)
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;
