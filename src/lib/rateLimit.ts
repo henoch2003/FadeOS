@@ -13,9 +13,9 @@ let lastPrune = Date.now();
 function pruneExpired(now: number) {
   if (now - lastPrune < 60_000) return;
   lastPrune = now;
-  for (const [key, entry] of buckets.entries()) {
+  buckets.forEach((entry, key) => {
     if (entry.resetAt <= now) buckets.delete(key);
-  }
+  });
 }
 
 export function getClientIp(req: Request): string {
