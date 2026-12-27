@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, canManageCajaSession } from '@/lib/auth';
 import { dispatchN8nEvent } from '@/lib/n8n';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!canManageCajaSession(session)) return NextResponse.json({ error: 'Sin permiso para emitir comprobantes.' }, { status: 403 });
   const body = await req.json();
   const tenantId = session.tenantId;
   const id = `inv-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;

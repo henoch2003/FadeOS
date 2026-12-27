@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, isOwnerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!isOwnerSession(session)) return NextResponse.json({ error: 'Acceso restringido al dueño.' }, { status: 403 });
   const body = await req.json();
   const tenantId = session.tenantId;
   const id = String(body.id || `soc-${Date.now()}`);
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!isOwnerSession(session)) return NextResponse.json({ error: 'Acceso restringido al dueño.' }, { status: 403 });
   const url = new URL(req.url);
   const id = url.searchParams.get('id') || '';
   const tenantId = session.tenantId;

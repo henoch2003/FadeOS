@@ -37,7 +37,20 @@ export interface SessionPayload {
   name: string;
   email: string;
   role: string;
+  barberId?: string;
   exp: number;
+}
+
+export function isOwnerSession(session: SessionPayload | null): boolean {
+  if (!session) return false;
+  const r = String(session.role || 'owner').toLowerCase();
+  return r === 'owner' || r === 'admin' || r === 'dueño';
+}
+
+export function canManageCajaSession(session: SessionPayload | null): boolean {
+  if (!session) return false;
+  const r = String(session.role || 'owner').toLowerCase();
+  return r === 'owner' || r === 'admin' || r === 'dueño' || r === 'reception';
 }
 
 export function signSession(payload: Omit<SessionPayload, 'exp'>): string {

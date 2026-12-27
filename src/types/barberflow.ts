@@ -11,7 +11,7 @@ export type NavSection =
   | 'agente-ia'
   | 'marketing';
 
-export type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada';
+export type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada' | 'En cola (Pagado)' | 'En silla' | 'No llegó' | 'Cancelada';
 export type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
 export type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 export type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
@@ -52,6 +52,8 @@ export interface Barber {
   attendance: 'Presente' | 'Descanso' | 'Tarde';
   commissionPaid: boolean;
   avatarBg: string;
+  imageUrl?: string;
+  accountEmail?: string;
 }
 
 export interface Client {

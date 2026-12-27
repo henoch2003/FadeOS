@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   og_image_url TEXT NOT NULL DEFAULT '',
   support_whatsapp TEXT NOT NULL DEFAULT '',
   demo_seeded BOOLEAN NOT NULL DEFAULT FALSE,
-  schema_version INTEGER NOT NULL DEFAULT 2,
+  schema_version INTEGER NOT NULL DEFAULT 4,
   saas_invoice_seq INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'owner',
+  barber_id TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

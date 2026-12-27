@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
-import { getServerSession } from '@/lib/auth';
+import { getServerSession, isOwnerSession, canManageCajaSession } from '@/lib/auth';
 import { dispatchN8nEvent } from '@/lib/n8n';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,7 @@ export async function POST(req: Request) {
     const tenantId = session.tenantId;
 
     if (body.action === 'checkout' && Array.isArray(body.items)) {
+      if (!canManageCajaSession(session)) return NextResponse.json({ error: 'Sin permiso para registrar ventas.' }, { status: 403 });
       let tenantSlug = 'royal-cut';
       const total = Number(body.total) || 0;
       const concept = String(body.concept || 'Compra Tienda Online');
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, invoiceId: invId, invoiceNumber: invNumber });
     }
 
+    if (!isOwnerSession(session)) return NextResponse.json({ error: 'Solo el dueño puede gestionar productos.' }, { status: 403 });
     const id = String(body.id || `p-${Date.now()}`);
     const imageUrl = String(body.imageUrl || '').trim();
     if (hasDatabase()) {
@@ -63,6 +65,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!isOwnerSession(session)) return NextResponse.json({ error: 'Solo el dueño puede eliminar productos.' }, { status: 403 });
   const url = new URL(req.url);
   const id = url.searchParams.get('id') || '';
   const tenantId = session.tenantId;

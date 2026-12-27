@@ -23,7 +23,13 @@ export async function GET(req: Request) {
     const [tenants, services, barbers, clients, bookings, products, socials, invoices, agentRows, campaigns] = await Promise.all([
       sql`SELECT id, slug, name, city, plan, modules_json, theme_json, tagline, logo_url, banner_url, whatsapp_phone, owner_group_id, invoice_series, max_branches, subscription_ends_at, monthly_fee FROM tenants WHERE id = ${tenantId} AND is_active = TRUE LIMIT 1`,
       sql`SELECT * FROM services WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
-      sql`SELECT * FROM barbers WHERE tenant_id = ${tenantId} ORDER BY name ASC`,
+      sql`
+        SELECT b.*, COALESCE(u.email, '') AS account_email
+        FROM barbers b
+        LEFT JOIN users u ON u.tenant_id = b.tenant_id AND u.barber_id = b.id AND u.role = 'barber'
+        WHERE b.tenant_id = ${tenantId}
+        ORDER BY b.name ASC
+      `,
       sql`SELECT * FROM clients WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
       sql`SELECT * FROM bookings WHERE tenant_id = ${tenantId} ORDER BY booking_date DESC, booking_time DESC LIMIT 200`,
       sql`SELECT * FROM products WHERE tenant_id = ${tenantId} ORDER BY created_at DESC`,
@@ -73,6 +79,24 @@ export async function GET(req: Request) {
       else subStatus = 'active';
     }
 
+    const roleLower = String(session.role || 'owner').toLowerCase();
+    const isBarberRole = roleLower === 'barber';
+    const myBarberId = String(session.barberId || '');
+    const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+
+    const filteredBarbers = isBarberRole && myBarberId
+      ? barbers.filter((b) => String(b.id) === myBarberId)
+      : barbers;
+    const filteredBookings = isBarberRole
+      ? bookings.filter((b) => {
+          const isToday = String(b.booking_date || '') === todayLima;
+          const assigned = String(b.barber_id || '');
+          if (!myBarberId) return true;
+          if (assigned === myBarberId) return true;
+          return assigned === '' && isToday;
+        })
+      : bookings;
+
     return NextResponse.json({
       dbConnected: true,
       session,
@@ -112,7 +136,7 @@ export async function GET(req: Request) {
         accent: s.accent,
         imageUrl: s.image_url || '',
       })),
-      barbers: barbers.map((b) => ({
+      barbers: filteredBarbers.map((b) => ({
         id: b.id,
         name: b.name,
         initials: b.initials,
@@ -129,8 +153,10 @@ export async function GET(req: Request) {
         commissionPaid: Boolean(b.commission_paid),
         avatarBg: b.avatar_bg,
         imageUrl: b.image_url || '',
+        accountEmail: isBarberRole ? '' : (b.account_email || ''),
+        imageUrl: b.image_url || '',
       })),
-      clients: clients.map((c) => ({
+      clients: (isBarberRole ? [] : clients).map((c) => ({
         id: c.id,
         name: c.name,
         email: c.email,
@@ -154,7 +180,7 @@ export async function GET(req: Request) {
         status: bk.status,
         source: bk.source,
       })),
-      products: products.map((p) => ({
+      products: (isBarberRole ? [] : products).map((p) => ({
         id: p.id,
         name: p.name,
         category: p.category,
@@ -174,7 +200,7 @@ export async function GET(req: Request) {
         active: Boolean(sc.active),
         clicks: Number(sc.clicks),
       })),
-      invoices: invoices.map((i) => ({
+      invoices: (isBarberRole ? [] : invoices).map((i) => ({
         id: i.id,
         number: i.number,
         clientName: i.client_name,

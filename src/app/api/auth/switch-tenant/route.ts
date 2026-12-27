@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
-import { getServerSession, signSession, setSessionCookie } from '@/lib/auth';
+import { getServerSession, signSession, setSessionCookie, isOwnerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!isOwnerSession(session)) return NextResponse.json({ error: 'Solo el dueño puede cambiar de sede.' }, { status: 403 });
   if (!hasDatabase()) return NextResponse.json({ error: 'Base de datos no configurada.' }, { status: 503 });
 
   const body = await req.json();

@@ -5,6 +5,8 @@ import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
 import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
 import LoyaltyModule from '@/components/LoyaltyModule';
+import BarberModal from '@/components/BarberModal';
+import BarberQueueView from '@/components/BarberQueueView';
 import ReviewsModule from '@/components/ReviewsModule';
 import InstallAppButton from '@/components/InstallAppButton';
 import { SOCIAL_ICON_GALLERY, renderSocialBrandIcon } from '@/lib/socialIcons';
@@ -95,7 +97,7 @@ type NavSection =
   | 'agente-ia'
   | 'marketing';
 
-type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada' | 'Cancelada';
+type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada' | 'Cancelada' | 'En cola (Pagado)' | 'En silla' | 'No llegó';
 type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
 type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
@@ -145,6 +147,7 @@ interface Barber {
   commissionPaid: boolean;
   avatarBg: string;
   imageUrl?: string;
+  accountEmail?: string;
 }
 
 interface Client {
@@ -170,6 +173,7 @@ interface Booking {
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   status: BookingStatus;
+  source?: string;
 }
 
 interface Invoice {
@@ -731,6 +735,9 @@ function StatusBadge({ status }: { status: BookingStatus | InvoiceStatus }) {
     Completada: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
     Vencida: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
     Cancelada: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    'En cola (Pagado)': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+    'En silla': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+    'No llegó': 'bg-zinc-700/40 text-zinc-400 border-zinc-600/40',
   };
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles[status] || 'bg-zinc-800 text-zinc-300 border-zinc-700'}`}>
@@ -784,6 +791,23 @@ function KpiCard({
   icon: React.ElementType;
   subtitle?: string;
 }) {
+  if (String(currentUser.role || '').toLowerCase() === 'barber') {
+    const myBarber = barbers.find((b) => b.id === currentUser.barberId) || barbers[0] || null;
+    return (
+      <BarberQueueView
+        shopName={activeTenant?.name || platformBrand.siteName}
+        shopLogo={activeTenant?.logoUrl}
+        userName={currentUser.name}
+        barber={myBarber}
+        initialBookings={bookings}
+        onLogout={() => {
+          void apiCall('/api/auth/logout', 'POST');
+          setIsAuthenticated(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="rounded-xl border border-[#27272A] bg-[#18181B] p-5 transition-colors hover:border-yellow-500/30">
       <div className="flex items-start justify-between gap-3">
@@ -841,7 +865,11 @@ export default function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [registerName, setRegisterName] = useState('');
   const [registerShop, setRegisterShop] = useState('');
-  const [currentUser, setCurrentUser] = useState({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño' });
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string; barberId?: string }>({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño', barberId: '' });
+  const [barberModalOpen, setBarberModalOpen] = useState(false);
+  const [editingBarber, setEditingBarber] = useState<Barber | null>(null);
+  const [walkInPaid, setWalkInPaid] = useState(false);
+  const [walkInMethod, setWalkInMethod] = useState<PaymentMethod>('Yape');
   const [platformBrand, setPlatformBrand] = useState<{ siteName: string; logoUrl: string }>({
     siteName: 'FadeOS',
     logoUrl: '',
@@ -1063,7 +1091,7 @@ export default function App() {
         if (!active || !me?.authenticated) return;
         setIsAuthenticated(true);
         if (me.user) {
-          setCurrentUser({ name: me.user.name, email: me.user.email, role: me.user.role || 'Dueño' });
+          setCurrentUser({ name: me.user.name, email: me.user.email, role: me.user.role || 'Dueño', barberId: me.user.barberId || '' });
         }
         return fetch('/api/bootstrap', { credentials: 'include' })
           .then((r) => (r.ok ? r.json() : null))
@@ -1230,6 +1258,7 @@ export default function App() {
         name: data?.user?.name || 'Administrador',
         email: data?.user?.email || loginEmail.trim(),
         role: data?.user?.role || 'Dueño',
+        barberId: data?.user?.barberId || '',
       });
       if (data?.user?.tenantId) {
         setActiveTenantId(data.user.tenantId);
@@ -1262,10 +1291,19 @@ export default function App() {
       price: service.price,
       date: newBooking.date,
       time: newBooking.time,
-      status: 'Confirmada',
+      status: walkInPaid ? 'En cola (Pagado)' : 'Confirmada',
+      source: walkInPaid ? 'walk-in' : 'panel',
     };
     setBookings((prev) => [created, ...prev]);
-    void apiCall('/api/bookings', 'POST', { ...created, tenantId: activeTenantId });
+    void apiCall('/api/bookings', 'POST', {
+      ...created,
+      tenantId: activeTenantId,
+      walkInPaid,
+      paymentMethod: walkInMethod,
+    });
+    if (walkInPaid) {
+      setWalkInPaid(false);
+    }
     setBarbers((prev) =>
       prev.map((b) =>
         b.id === barber.id
@@ -1747,7 +1785,7 @@ export default function App() {
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
     fidelizacion: { title: 'Fidelización & Sellador NFC', subtitle: 'Tarjeta digital de sellos, caja QR/NFC, panel de métricas y tarjetas físicas NFC' },
     resenas: { title: 'Reseñas de Google & Feedback', subtitle: 'Redirige calificaciones de 4–5 estrellas a Google Maps y atiende alertas privadas por WhatsApp' },
-    equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, asistencia diaria y comisiones', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
+    equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, fotos, accesos de rol y comisiones', ctaLabel: '+ Nuevo Barbero', onCta: () => { setEditingBarber(null); setBarberModalOpen(true); } },
     facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
     clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
     'agente-ia': { title: 'Agente de IA', subtitle: 'Responde clientes de WhatsApp e Instagram automáticamente', ctaLabel: 'Guardar configuración', onCta: handleSaveAgentConfig },
@@ -3152,11 +3190,27 @@ export default function App() {
                     <div key={b.id} className="rounded-xl border border-[#27272A] bg-[#18181B] p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3.5">
-                          <div className={`flex h-12 w-12 items-center justify-center rounded-xl border text-base font-bold ${b.avatarBg}`}>
-                            {b.initials}
-                          </div>
+                          {b.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={b.imageUrl}
+                              alt={b.name}
+                              className="h-12 w-12 rounded-xl border border-[#27272A] object-cover"
+                            />
+                          ) : (
+                            <div className={`flex h-12 w-12 items-center justify-center rounded-xl border text-base font-bold ${b.avatarBg}`}>
+                              {b.initials}
+                            </div>
+                          )}
                           <div>
-                            <h3 className="text-base font-bold text-white">{b.name}</h3>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-bold text-white">{b.name}</h3>
+                              {b.accountEmail && (
+                                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                  Acceso Mi Cola
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-zinc-400">{b.specialty}</p>
                             <div className="mt-1 flex items-center gap-1 text-xs text-yellow-400">
                               <Star className="h-3.5 w-3.5 fill-current" />
@@ -3170,6 +3224,7 @@ export default function App() {
                           onClick={() => {
                             const next = b.status === 'Disponible' ? 'Ocupado' : 'Disponible';
                             setBarbers((prev) => prev.map((x) => (x.id === b.id ? { ...x, status: next } : x)));
+                            void apiCall('/api/barbers', 'PATCH', { id: b.id, status: next });
                             showToast(`${b.name} marcado como ${next}`);
                           }}
                           className={`rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
@@ -3194,6 +3249,39 @@ export default function App() {
                         <div>
                           <p className="text-[11px] text-zinc-500">Comisión</p>
                           <p className="text-sm font-bold text-zinc-200">{b.commissionPct}%</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#27272A]/80 pt-3">
+                        <span className="text-[11px] text-zinc-500 truncate">
+                          {b.accountEmail ? `Usuario: ${b.accountEmail}` : `Turno: ${b.shift}`}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBarber(b);
+                              setBarberModalOpen(true);
+                            }}
+                            className="rounded-lg border border-[#27272A] bg-[#121215] hover:border-[#EAB308]/50 px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+                          >
+                            Editar / Foto
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`¿Eliminar a ${b.name} del equipo?`)) return;
+                              const res = await fetch(`/api/barbers?id=${encodeURIComponent(b.id)}`, { method: 'DELETE' });
+                              if (res.ok) {
+                                setBarbers((prev) => prev.filter((x) => x.id !== b.id));
+                                showToast(`${b.name} eliminado del equipo`, 'info');
+                              } else {
+                                showToast('No se pudo eliminar el barbero', 'info');
+                              }
+                            }}
+                            className="rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-300 cursor-pointer"
+                          >
+                            Eliminar
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -4009,18 +4097,78 @@ export default function App() {
                   />
                 </div>
               </div>
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-emerald-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={walkInPaid}
+                    onChange={(e) => setWalkInPaid(e.target.checked)}
+                    className="h-4 w-4 rounded accent-emerald-500"
+                  />
+                  Cliente en local (Ya pagó — enviar directo a la cola del barbero)
+                </label>
+                {walkInPaid && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className="text-[11px] text-zinc-400">Medio de pago:</span>
+                    <select
+                      value={walkInMethod}
+                      onChange={(e) => setWalkInMethod(e.target.value as PaymentMethod)}
+                      className="rounded-lg border border-[#27272A] bg-[#121215] px-2.5 py-1 text-xs text-zinc-100"
+                    >
+                      <option value="Yape">Yape</option>
+                      <option value="Plin">Plin</option>
+                      <option value="Efectivo">Efectivo</option>
+                      <option value="Tarjeta">Tarjeta</option>
+                      <option value="Transferencia">Transferencia</option>
+                    </select>
+                  </div>
+                )}
+              </div>
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setBookingModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs font-medium text-zinc-300 cursor-pointer">
                   Cancelar
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
-                  Confirmar Reserva
+                  {walkInPaid ? 'Cobrar y Enviar a Cola' : 'Confirmar Reserva'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <BarberModal
+        open={barberModalOpen}
+        editing={editingBarber}
+        onClose={() => {
+          setBarberModalOpen(false);
+          setEditingBarber(null);
+        }}
+        onSaved={(saved, isEdit) => {
+          if (isEdit) {
+            setBarbers((prev) =>
+              prev.map((x) =>
+                x.id === saved.id
+                  ? {
+                      ...x,
+                      name: saved.name,
+                      initials: saved.initials,
+                      specialty: saved.specialty,
+                      commissionPct: saved.commissionPct,
+                      shift: saved.shift,
+                      checkIn: saved.checkIn,
+                      imageUrl: saved.imageUrl,
+                      accountEmail: saved.accountEmail ?? x.accountEmail,
+                    }
+                  : x
+              )
+            );
+          } else {
+            setBarbers((prev) => [...prev, saved]);
+          }
+        }}
+        onToast={showToast}
+      />
 
       {/* Modal: Nuevo / Editar Corte */}
       {serviceModalOpen && (
