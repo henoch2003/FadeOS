@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { setSessionCookie, signSession, verifyPassword } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit(req, 'auth-login', 10, 15 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Demasiados intentos de inicio de sesión. Espera ${rl.retryAfterSec} segundos.` },
+      { status: 429 }
+    );
+  }
   try {
     const body = await req.json();
     const email = String(body?.email || '').trim().toLowerCase();
@@ -51,7 +59,6 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error('[auth/login]', err);
-    const msg = err instanceof Error ? err.message : 'Error al iniciar sesión.';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: 'Error interno al iniciar sesión. Intenta nuevamente.' }, { status: 500 });
   }
 }

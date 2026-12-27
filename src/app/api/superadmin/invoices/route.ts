@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { verifySuperAdmin } from '@/lib/superadmin';
@@ -125,10 +126,18 @@ export async function POST(req: Request) {
       }
     }
 
-    const cntRows = await sql`SELECT COUNT(*)::int AS cnt FROM saas_invoices WHERE number LIKE ${docType + '-%'}`;
-    const seq = Number(cntRows[0]?.cnt || 0) + 1;
+    const seqRows = await sql`
+      UPDATE platform_settings
+      SET saas_invoice_seq = GREATEST(
+        COALESCE(saas_invoice_seq, 0),
+        (SELECT COUNT(*)::int FROM saas_invoices WHERE number LIKE ${docType + '-%'})
+      ) + 1
+      WHERE id = 'main'
+      RETURNING saas_invoice_seq
+    `;
+    const seq = Number(seqRows[0]?.saas_invoice_seq || 1);
     const number = `${docType}-${String(seq).padStart(4, '0')}`;
-    const id = `sinv-${Date.now()}`;
+    const id = `sinv-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
 
     await sql`
       INSERT INTO saas_invoices (

@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { dispatchN8nEvent } from '@/lib/n8n';
+import { checkRateLimit } from '@/lib/rateLimit';
 import { normalizeModules } from '@/lib/modules';
 import { normalizeTheme } from '@/lib/theme';
 
@@ -126,7 +128,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       summaryParts.push(`${qty}x ${prod.name}`);
       await sql`UPDATE products SET stock = GREATEST(0, stock - ${qty}) WHERE id = ${pid} AND tenant_id = ${tenantId}`;
     }
-    const invId = `inv-web-${Date.now()}`;
+    const invId = `inv-web-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
     const invNum = `WEB-${String(Date.now()).slice(-4)}`;
     await sql`
       INSERT INTO invoices (id, tenant_id, number, client_name, invoice_date, amount, status, payment_method, concept)
@@ -138,6 +140,13 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
 
   // Lookup client's active bookings by WhatsApp/phone so they can cancel before rebooking
   if (body.action === 'lookup_booking') {
+    const rl = checkRateLimit(req, `lookup-booking:${slug}`, 20, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Demasiadas consultas. Espera ${rl.retryAfterSec} segundos.` },
+        { status: 429 }
+      );
+    }
     const phone = normalizePhone(body.clientPhone);
     if (phone.length < 6) {
       return NextResponse.json({ error: 'Ingresa tu número de WhatsApp válido (mínimo 6 dígitos).' }, { status: 400 });

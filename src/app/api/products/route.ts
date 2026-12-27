@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
       let tenantSlug = 'royal-cut';
       const total = Number(body.total) || 0;
       const concept = String(body.concept || 'Compra Tienda Online');
-      const invId = `inv-${Date.now()}`;
+      const invId = `inv-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
       const invNumber = String(body.invoiceNumber || `FAC-${String(Date.now()).slice(-4)}`);
       if (hasDatabase()) {
         const sql = await ensureDbReady();

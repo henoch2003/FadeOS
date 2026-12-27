@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 
 const MAX_BYTES = 4 * 1024 * 1024; // 4MB para Vercel Blob
 const MAX_INLINE_BYTES = 900 * 1024; // 900KB si aún no activaron Vercel Blob
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export async function POST(req: Request) {
   const session = getServerSession();
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Adjunta una imagen válida.' }, { status: 400 });
     }
-    if (!file.type.startsWith('image/')) {
+    if (!ALLOWED_MIME_TYPES.has(file.type)) {
       return NextResponse.json({ error: 'Solo se permiten archivos de imagen (JPG, PNG, WEBP).' }, { status: 400 });
     }
     if (file.size > MAX_BYTES) {

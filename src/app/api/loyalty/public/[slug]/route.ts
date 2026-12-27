@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { normalizeModules } from '@/lib/modules';
+import { checkRateLimit } from '@/lib/rateLimit';
 import { normalizeTheme } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
@@ -202,14 +203,23 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
 
   // Action 0: Quick recover existing card by phone only (no re-registration!)
   if (body.action === 'recover') {
-    const phone = normalizePhone(body.phone);
-    if (phone.length < 7) {
-      return NextResponse.json({ error: 'Ingresa tu número de celular registrado.' }, { status: 400 });
+    const rl = checkRateLimit(req, `loyalty-recover:${slug}`, 15, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Demasiados intentos. Espera ${rl.retryAfterSec} segundos.` },
+        { status: 429 }
+      );
     }
+    const phone = normalizePhone(body.phone);
+    if (phone.length < 9) {
+      return NextResponse.json({ error: 'Ingresa tu número de celular completo (9 dígitos).' }, { status: 400 });
+    }
+    const phoneTail9 = phone.slice(-9);
     const existing = await sql`
       SELECT qr_token, name
       FROM loyalty_members
-      WHERE tenant_id = ${tenant.id} AND phone LIKE ${'%' + phone.slice(-9)}
+      WHERE tenant_id = ${tenant.id}
+        AND RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 9) = ${phoneTail9}
       LIMIT 1
     `;
     if (!existing.length) {
@@ -428,17 +438,32 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     }
 
     const delta = Number(card.stamps_amount) === 2 ? 2 : 1;
-    const nextStamps = Math.min(cfg.stampsRequired, Number(m.stamps_current) + delta);
+    const lockIntervalSql = cooldownHours > 0 ? `${cooldownHours} hours` : '10 seconds';
 
-    await sql`
+    // Atomic conditional UPDATE prevents double-tap race conditions on Android NFC
+    const updatedRows = await sql`
       UPDATE loyalty_members
       SET
-        stamps_current = ${nextStamps},
+        stamps_current = LEAST(${cfg.stampsRequired}, stamps_current + ${delta}),
         stamps_lifetime = stamps_lifetime + ${delta},
         visits_count = visits_count + 1,
-        last_visit_at = NOW()
-      WHERE id = ${m.id} AND tenant_id = ${tenant.id}
+        last_visit_at = NOW(),
+        last_stamped_at = NOW()
+      WHERE id = ${m.id}
+        AND tenant_id = ${tenant.id}
+        AND (
+          last_stamped_at IS NULL
+          OR last_stamped_at <= NOW() - (${lockIntervalSql})::interval
+        )
+      RETURNING stamps_current
     `;
+    if (!updatedRows.length) {
+      return NextResponse.json(
+        { error: 'Sello ya registrado recientemente. Evita pasar la tarjeta NFC dos veces seguidas.' },
+        { status: 429 }
+      );
+    }
+    const nextStamps = Number(updatedRows[0].stamps_current);
     const attendedBarberId = String(card.barber_id || linkedBarberId || '');
     const attendedBarberName = String(card.barber_name || linkedBarberName || card.label || 'NFC');
 

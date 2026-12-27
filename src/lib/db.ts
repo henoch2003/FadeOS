@@ -13,6 +13,8 @@ export function getSql() {
   return neon(url);
 }
 
+const CURRENT_SCHEMA_VERSION = 2;
+
 let initialized = false;
 let initPromise: Promise<void> | null = null;
 
@@ -24,6 +26,16 @@ export async function ensureDbReady() {
     return sql;
   }
   initPromise = (async () => {
+    // Fast-path: 1 single SELECT on warm/already-migrated Neon databases
+    try {
+      const vRows = await sql`SELECT schema_version FROM platform_settings WHERE id = 'main' LIMIT 1`;
+      if (Number(vRows[0]?.schema_version || 0) >= CURRENT_SCHEMA_VERSION) {
+        initialized = true;
+        return;
+      }
+    } catch {
+      // Fresh DB or older schema without schema_version -> run full idempotent setup
+    }
     await sql`CREATE TABLE IF NOT EXISTS tenants (
       id TEXT PRIMARY KEY,
       slug TEXT UNIQUE NOT NULL,
@@ -145,10 +157,8 @@ export async function ensureDbReady() {
       tone TEXT NOT NULL DEFAULT 'Amigable',
       welcome_message TEXT NOT NULL DEFAULT '',
       capabilities_json JSONB NOT NULL DEFAULT '{"answerPrices":true,"bookAppointments":true,"sendReminders":true,"handoffHuman":true}'::jsonb,
-      demo_seeded BOOLEAN NOT NULL DEFAULT FALSE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
-    await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS demo_seeded BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`CREATE TABLE IF NOT EXISTS marketing_campaigns (
       id TEXT PRIMARY KEY,
       tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -182,8 +192,12 @@ export async function ensureDbReady() {
       seo_description TEXT NOT NULL DEFAULT 'Gestiona tu barbería con reservas online animadas, catálogo de cortes con fotos, tienda online, equipo, facturación PDF y Agente IA.',
       logo_url TEXT NOT NULL DEFAULT '',
       og_image_url TEXT NOT NULL DEFAULT '',
+      demo_seeded BOOLEAN NOT NULL DEFAULT FALSE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+    await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS demo_seeded BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS schema_version INTEGER NOT NULL DEFAULT 0`;
+    await sql`ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS saas_invoice_seq INTEGER NOT NULL DEFAULT 0`;
     await sql`
       INSERT INTO platform_settings (id)
       VALUES ('main')
@@ -258,12 +272,13 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS close_hour TEXT NOT NULL DEFAULT '21:00'`;
   await sql`ALTER TABLE loyalty_nfc_cards ALTER COLUMN require_pin SET DEFAULT FALSE`;
   await sql`ALTER TABLE loyalty_nfc_cards ALTER COLUMN require_service_link SET DEFAULT FALSE`;
-  await sql`UPDATE loyalty_nfc_cards SET require_pin = FALSE, require_service_link = FALSE WHERE require_pin = TRUE OR require_service_link = TRUE`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS stamp_number INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS invoice_number TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS owner_group_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS invoice_series TEXT NOT NULL DEFAULT 'B001'`;
+  await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS invoice_seq INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE loyalty_members ADD COLUMN IF NOT EXISTS last_stamped_at TIMESTAMPTZ`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS max_branches INTEGER NOT NULL DEFAULT 1`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS subscription_ends_at TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2) NOT NULL DEFAULT 0`;
@@ -318,6 +333,19 @@ export async function ensureDbReady() {
     )
   `;
 
+    // Indexes for core & loyalty/reviews/billing tables
+    await sql`CREATE INDEX IF NOT EXISTS idx_bookings_tenant_date ON bookings (tenant_id, booking_date DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_invoices_tenant_date ON invoices (tenant_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_clients_tenant ON clients (tenant_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_services_tenant ON services (tenant_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_products_tenant ON products (tenant_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_loyalty_members_tenant_phone ON loyalty_members (tenant_id, phone)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_loyalty_members_tenant_qr ON loyalty_members (tenant_id, qr_token)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_loyalty_events_member_date ON loyalty_events (tenant_id, member_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_loyalty_nfc_tenant_token ON loyalty_nfc_cards (tenant_id, nfc_token)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_reviews_tenant_date ON review_submissions (tenant_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_saas_invoices_tenant ON saas_invoices (tenant_id, created_at DESC)`;
+
     // Seed initial demo tenant only once (never re-seed after founder deletes demos)
     const existingTenants = await sql`SELECT id FROM tenants LIMIT 1`;
     const seededRow = await sql`SELECT demo_seeded FROM platform_settings WHERE id = 'main' LIMIT 1`;
@@ -326,6 +354,7 @@ export async function ensureDbReady() {
       await seedInitialTenant(sql);
       await sql`UPDATE platform_settings SET demo_seeded = TRUE WHERE id = 'main'`;
     }
+    await sql`UPDATE platform_settings SET schema_version = ${CURRENT_SCHEMA_VERSION} WHERE id = 'main'`;
     initialized = true;
   })();
   try {

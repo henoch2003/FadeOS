@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
 import { getServerSession } from '@/lib/auth';
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   const body = await req.json();
   const tenantId = session.tenantId;
-  const id = `inv-${Date.now()}`;
+  const id = `inv-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
   let number = String(body.number || '').trim();
   const date = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
   let tenantSlug = 'royal-cut';
@@ -20,8 +21,16 @@ export async function POST(req: Request) {
     if (tRows[0]?.slug) tenantSlug = tRows[0].slug;
     const series = String(tRows[0]?.invoice_series || 'B001').toUpperCase();
     if (!number) {
-      const cntRows = await sql`SELECT COUNT(*)::int AS cnt FROM invoices WHERE tenant_id = ${tenantId}`;
-      const seq = Number(cntRows[0]?.cnt || 0) + 1;
+      const seqRows = await sql`
+        UPDATE tenants
+        SET invoice_seq = GREATEST(
+          COALESCE(invoice_seq, 0),
+          (SELECT COUNT(*)::int FROM invoices WHERE tenant_id = ${tenantId})
+        ) + 1
+        WHERE id = ${tenantId}
+        RETURNING invoice_seq
+      `;
+      const seq = Number(seqRows[0]?.invoice_seq || 1);
       number = `${series}-${String(seq).padStart(4, '0')}`;
     }
     await sql`
