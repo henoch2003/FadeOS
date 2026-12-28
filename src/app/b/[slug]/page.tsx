@@ -1673,7 +1673,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9aa4f]">Carta de Barbería</p>
                 <h1 className="mt-1 text-2xl md:text-3xl font-black italic uppercase text-white">
-                  Catálogo de Cortes & Servicios
+                  Catálogo de Servicios
                 </h1>
               </div>
               <div className="relative w-full sm:w-64">
@@ -1681,7 +1681,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 <input
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Buscar corte o barba..."
+                  placeholder="Buscar servicio o sección..."
                   className="w-full rounded-2xl border border-white/10 bg-black/50 pl-10 pr-4 py-2.5 text-sm text-white focus:border-[#d9aa4f] focus:outline-none"
                 />
               </div>
@@ -1705,61 +1705,92 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
             </div>
           </div>
 
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredServices.map((s, idx) => {
-              const photo = s.imageUrl || FALLBACK_CUT_PHOTOS[idx % FALLBACK_CUT_PHOTOS.length];
-              return (
-                <article
-                  key={s.id}
-                  className="group flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#141418] transition-all duration-300 hover:-translate-y-1 hover:border-[#d9aa4f]/50 hover:shadow-2xl hover:shadow-[#d9aa4f]/10"
-                >
-                  <div className="relative aspect-[4/3] overflow-hidden bg-zinc-900">
-                    <img
-                      src={photo}
-                      alt={s.name}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 to-transparent" />
-                    <div className="absolute left-3 top-3 flex gap-1.5">
-                      {s.popular && (
-                        <span className="rounded-full bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] px-3 py-1 text-[11px] font-extrabold text-black">
-                          ★ Más pedido
-                        </span>
+          {(() => {
+            const sectionOrder = Array.from(new Set(filteredServices.map((x) => x.category || 'Servicios')));
+            const showSectionHeaders = activeCategory === 'Todos' && sectionOrder.length > 1;
+            let globalIdx = 0;
+            return (
+              <div className="mt-6 space-y-8">
+                {sectionOrder.map((secName) => {
+                  const secItems = filteredServices.filter((x) => (x.category || 'Servicios') === secName);
+                  return (
+                    <section key={secName} className="space-y-4">
+                      {showSectionHeaders && (
+                        <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="h-5 w-1.5 rounded-full bg-[#d9aa4f]" />
+                            <h2 className="text-base md:text-lg font-black uppercase tracking-wide text-white">
+                              {secName}
+                            </h2>
+                          </div>
+                          <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-bold text-zinc-300">
+                            {secItems.length} {secItems.length === 1 ? 'servicio' : 'servicios'}
+                          </span>
+                        </div>
                       )}
-                      <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 backdrop-blur">
-                        {s.category}
-                      </span>
-                    </div>
-                    <span data-keep-colors="true" className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
-                      <Clock className="h-3 w-3 text-[#d9aa4f]" /> {s.durationMin} min
-                    </span>
-                  </div>
+                      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {secItems.map((s) => {
+                          const idx = globalIdx++;
+                          const photo = s.imageUrl || FALLBACK_CUT_PHOTOS[idx % FALLBACK_CUT_PHOTOS.length];
+                          const priceLabel = Number(s.price) > 0 ? `S/ ${s.price}` : 'A consultar';
+                          return (
+                            <article
+                              key={s.id}
+                              className="group flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#141418] transition-all duration-300 hover:-translate-y-1 hover:border-[#d9aa4f]/50 hover:shadow-2xl hover:shadow-[#d9aa4f]/10"
+                            >
+                              <div className="relative aspect-[4/3] overflow-hidden bg-zinc-900">
+                                <img
+                                  src={photo}
+                                  alt={s.name}
+                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 to-transparent" />
+                                <div className="absolute left-3 top-3 flex gap-1.5">
+                                  {s.popular && (
+                                    <span className="rounded-full bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] px-3 py-1 text-[11px] font-extrabold text-black">
+                                      ★ Más pedido
+                                    </span>
+                                  )}
+                                  <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 backdrop-blur">
+                                    {s.category}
+                                  </span>
+                                </div>
+                                <span data-keep-colors="true" className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
+                                  <Clock className="h-3 w-3 text-[#d9aa4f]" /> {s.durationMin} min
+                                </span>
+                              </div>
 
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-base font-extrabold text-white">{s.name}</h2>
-                      <span className="text-lg font-black text-[#d9aa4f] whitespace-nowrap">S/ {s.price}</span>
-                    </div>
-                    <p className="mt-2 flex-1 text-xs leading-relaxed text-zinc-400">{s.description}</p>
+                              <div className="flex flex-1 flex-col p-5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h3 className="text-base font-extrabold text-white">{s.name}</h3>
+                                  <span className="text-lg font-black text-[#d9aa4f] whitespace-nowrap">{priceLabel}</span>
+                                </div>
+                                <p className="mt-2 flex-1 text-xs leading-relaxed text-zinc-400">{s.description}</p>
 
-                    {mods.reservas && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedServiceId(s.id);
-                          setStep(1);
-                          setView('reservas');
-                        }}
-                        className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] text-xs font-black italic uppercase text-black transition-all hover:brightness-105 active:scale-[0.98] cursor-pointer"
-                      >
-                        <Calendar className="h-4 w-4" /> Reservar este corte
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                                {mods.reservas && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedServiceId(s.id);
+                                      setStep(1);
+                                      setView('reservas');
+                                    }}
+                                    className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] text-xs font-black italic uppercase text-black transition-all hover:brightness-105 active:scale-[0.98] cursor-pointer"
+                                  >
+                                    <Calendar className="h-4 w-4" /> Reservar servicio
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </main>
       )}
 

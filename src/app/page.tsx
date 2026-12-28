@@ -120,7 +120,7 @@ interface BarbershopTenant {
 interface CutService {
   id: string;
   name: string;
-  category: 'Cortes' | 'Barba' | 'Combos' | 'Diseño';
+  category: string;
   price: number;
   durationMin: number;
   description: string;
@@ -4258,23 +4258,43 @@ export default function App() {
                 />
               </div>
               <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
-                  <select
+                <div className="col-span-3">
+                  <label className="mb-1 block text-xs text-zinc-400">Sección / Categoría (elige o escribe una nueva)</label>
+                  <input
+                    type="text"
+                    required
+                    list="service-category-suggestions"
                     value={serviceForm.category}
-                    onChange={(e) => setServiceForm({ ...serviceForm, category: e.target.value as CutService['category'] })}
-                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2.5 py-2 text-sm text-zinc-100"
-                  >
-                    <option value="Cortes">Cortes</option>
-                    <option value="Barba">Barba</option>
-                    <option value="Combos">Combos</option>
-                    <option value="Diseño">Diseño</option>
-                  </select>
+                    onChange={(e) => setServiceForm({ ...serviceForm, category: e.target.value })}
+                    placeholder="Ej. Manicure y Pedicure, Pestañas y Cejas, Faciales, Cabello, Cortes..."
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                  <datalist id="service-category-suggestions">
+                    {Array.from(
+                      new Set([
+                        ...services.map((x) => x.category).filter(Boolean),
+                        'Manicure y Pedicure',
+                        'Pestañas y Cejas',
+                        'Faciales',
+                        'Cabello',
+                        'Masajes',
+                        'Otros',
+                        'Cortes',
+                        'Barba',
+                        'Combos',
+                        'Diseño',
+                      ])
+                    ).map((cat) => (
+                      <option key={cat} value={cat} />
+                    ))}
+                  </datalist>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Precio (S/)</label>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs text-zinc-400">Precio S/ (0 = A consultar)</label>
                   <input
                     type="number"
+                    min={0}
+                    step="0.5"
                     required
                     value={serviceForm.price}
                     onChange={(e) => setServiceForm({ ...serviceForm, price: e.target.value })}

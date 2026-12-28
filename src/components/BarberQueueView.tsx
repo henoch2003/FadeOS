@@ -7,12 +7,15 @@ import {
   CheckCircle2,
   Clock,
   History,
+  KeyRound,
+  Loader2,
   LogOut,
   Play,
   RefreshCw,
   Scissors,
   UserX,
   Wallet,
+  X,
 } from 'lucide-react';
 
 export interface QueueBooking {
@@ -92,6 +95,12 @@ export default function BarberQueueView({
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdError, setPwdError] = useState('');
 
   useEffect(() => {
     setBarber(initialBarber);
@@ -127,6 +136,41 @@ export default function BarberQueueView({
     }, 15_000);
     return () => clearInterval(id);
   }, [refreshQueue]);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+    if (newPassword.length < 6) {
+      setPwdError('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError('Las contraseñas nuevas no coinciden.');
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPwdError(data?.error || 'No se pudo actualizar la contraseña.');
+        return;
+      }
+      setPwdModalOpen(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      showToast('Contraseña actualizada correctamente');
+    } catch {
+      setPwdError('Error de conexión al actualizar la contraseña.');
+    } finally {
+      setPwdBusy(false);
+    }
+  };
 
   const toggleMyStatus = async () => {
     if (!barber) return;
@@ -284,6 +328,20 @@ export default function BarberQueueView({
               className="rounded-lg border border-[#27272A] bg-[#18181B] p-2 text-zinc-300 hover:text-white cursor-pointer"
             >
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError('');
+                setCurrentPassword('');
+                setNewPassword('');
+                setConfirmPassword('');
+                setPwdModalOpen(true);
+              }}
+              title="Cambiar contraseña"
+              className="rounded-lg border border-[#27272A] bg-[#18181B] p-2 text-zinc-300 hover:text-[#EAB308] cursor-pointer"
+            >
+              <KeyRound className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -635,6 +693,84 @@ export default function BarberQueueView({
           </section>
         )}
       </main>
+
+      {pwdModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[#27272A] bg-[#18181B] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-[#EAB308]" /> Cambiar mi contraseña
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Contraseña actual</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Nueva contraseña (mín. 6 caracteres)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Confirmar nueva contraseña</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              {pwdError && (
+                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {pwdError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPwdModalOpen(false)}
+                  className="rounded-lg border border-[#27272A] px-3.5 py-2 text-xs font-medium text-zinc-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-50 px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                >
+                  {pwdBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Guardar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-[#EAB308]/40 bg-[#18181B] px-4 py-2.5 text-xs font-semibold text-white shadow-xl">

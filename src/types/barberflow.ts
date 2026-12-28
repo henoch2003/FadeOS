@@ -27,7 +27,7 @@ export interface BarbershopTenant {
 export interface CutService {
   id: string;
   name: string;
-  category: 'Cortes' | 'Barba' | 'Combos' | 'Diseño';
+  category: string;
   price: number;
   durationMin: number;
   description: string;
