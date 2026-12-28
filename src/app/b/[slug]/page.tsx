@@ -1755,7 +1755,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                                         ★ Más pedido
                                       </span>
                                     )}
-                                    <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 backdrop-blur">
+                                    <span data-keep-colors="true" className="rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
                                       {s.category}
                                     </span>
                                   </div>
