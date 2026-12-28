@@ -1395,7 +1395,7 @@ export default function App() {
     setServiceModalOpen(true);
   };
 
-  const handleSaveService = (e: React.FormEvent) => {
+  const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
     const priceNum = Math.max(0, Number(serviceForm.price) || 0);
     const durNum = Math.max(5, Number(serviceForm.durationMin) || 30);
@@ -1405,40 +1405,42 @@ export default function App() {
     const cleanImg = serviceForm.imageUrl.trim();
     const cleanCat = serviceForm.category.trim() || 'Servicios';
 
-    if (editingServiceId) {
-      const existing = services.find((s) => s.id === editingServiceId);
-      const updated: CutService = {
-        id: editingServiceId,
-        name: serviceForm.name.trim(),
-        category: cleanCat,
-        price: priceNum,
-        durationMin: durNum,
-        description: cleanDesc,
-        active: existing ? existing.active : true,
-        popular: existing ? existing.popular : false,
-        accent: existing ? existing.accent : 'from-amber-500/20 to-yellow-600/5',
-        imageUrl: cleanImg,
-      };
-      setServices((prev) => prev.map((s) => (s.id === editingServiceId ? updated : s)));
-      void apiCall('/api/services', 'POST', { ...updated, tenantId: activeTenantId });
-      showToast('Servicio actualizado y guardado en el catálogo');
-    } else {
-      const created: CutService = {
-        id: `srv-${Date.now()}`,
-        name: serviceForm.name.trim(),
-        category: cleanCat,
-        price: priceNum,
-        durationMin: durNum,
-        description: cleanDesc,
-        active: true,
-        accent: 'from-amber-500/20 to-yellow-600/5',
-        imageUrl: cleanImg,
-      };
-      setServices((prev) => [created, ...prev]);
-      void apiCall('/api/services', 'POST', { ...created, tenantId: activeTenantId });
-      showToast(`"${created.name}" agregado al catálogo`);
+    const existing = editingServiceId ? services.find((s) => s.id === editingServiceId) : undefined;
+    const payload: CutService = {
+      id: editingServiceId || `srv-${Date.now()}`,
+      name: serviceForm.name.trim(),
+      category: cleanCat,
+      price: priceNum,
+      durationMin: durNum,
+      description: cleanDesc,
+      active: existing ? existing.active : true,
+      popular: existing ? existing.popular : false,
+      accent: existing ? existing.accent : 'from-amber-500/20 to-yellow-600/5',
+      imageUrl: cleanImg,
+    };
+
+    try {
+      const res = await fetch('/api/services', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, tenantId: activeTenantId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || `Error al guardar el servicio (${res.status})`, 'info');
+        return;
+      }
+      if (editingServiceId) {
+        setServices((prev) => prev.map((s) => (s.id === editingServiceId ? payload : s)));
+        showToast('Servicio actualizado y guardado en el catálogo');
+      } else {
+        setServices((prev) => [payload, ...prev]);
+        showToast(`"${payload.name}" agregado al catálogo`);
+      }
+      setServiceModalOpen(false);
+    } catch {
+      showToast('Error de conexión al guardar el servicio', 'info');
     }
-    setServiceModalOpen(false);
   };
 
   const handleDeleteService = (id: string) => {
@@ -2786,25 +2788,50 @@ export default function App() {
                     srv.active ? 'border-[#27272A] hover:border-yellow-500/40' : 'border-zinc-800/70 opacity-65'
                   }`}
                 >
-                  <div className={`bg-gradient-to-br ${srv.accent} border-b border-[#27272A] p-5`}>
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-md bg-black/40 border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-200">
-                        {srv.category}
-                      </span>
-                      {srv.popular && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
-                          <Star className="h-3 w-3 fill-current" /> Popular
+                  {srv.imageUrl && srv.imageUrl.trim() ? (
+                    <div className="relative h-40 w-full overflow-hidden border-b border-[#27272A] bg-zinc-900">
+                      <img
+                        src={srv.imageUrl}
+                        alt={srv.name}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent" />
+                      <div className="absolute left-3 top-3 flex items-center gap-1.5">
+                        <span className="rounded-md bg-black/65 border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-100 backdrop-blur">
+                          {srv.category}
                         </span>
-                      )}
+                        {srv.popular && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
+                            <Star className="h-3 w-3 fill-current" /> Popular
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <h3 className="mt-4 text-lg font-bold text-white">{srv.name}</h3>
-                    <p className="mt-1 text-xs text-zinc-300 leading-relaxed">{srv.description}</p>
+                  ) : null}
+                  <div className={`${srv.imageUrl && srv.imageUrl.trim() ? 'bg-[#18181B]' : `bg-gradient-to-br ${srv.accent}`} border-b border-[#27272A] p-5`}>
+                    {!(srv.imageUrl && srv.imageUrl.trim()) && (
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="rounded-md bg-black/40 border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-200">
+                          {srv.category}
+                        </span>
+                        {srv.popular && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
+                            <Star className="h-3 w-3 fill-current" /> Popular
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <h3 className="text-lg font-bold text-white">{srv.name}</h3>
+                    {srv.description && srv.description.trim() && (
+                      <p className="mt-1 text-xs text-zinc-300 leading-relaxed">{srv.description}</p>
+                    )}
                   </div>
 
                   <div className="p-5 flex flex-col gap-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-2xl font-bold text-yellow-400">{formatPEN(srv.price)}</p>
+                        <p className="text-2xl font-bold text-yellow-400">{Number(srv.price) > 0 ? formatPEN(srv.price) : 'A consultar'}</p>
                         <p className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5">
                           <Clock className="h-3.5 w-3.5" /> {srv.durationMin} min
                         </p>
@@ -2815,7 +2842,9 @@ export default function App() {
                           checked={srv.active}
                           label={`Activar ${srv.name}`}
                           onChange={(next) => {
-                            setServices((prev) => prev.map((x) => (x.id === srv.id ? { ...x, active: next } : x)));
+                            const updated = { ...srv, active: next };
+                            setServices((prev) => prev.map((x) => (x.id === srv.id ? updated : x)));
+                            void apiCall('/api/services', 'POST', { ...updated, tenantId: activeTenantId });
                             showToast(`${srv.name} ${next ? 'activado' : 'ocultado'}`);
                           }}
                         />
@@ -4351,7 +4380,7 @@ export default function App() {
                   </label>
                 </div>
                 {serviceForm.imageUrl && (
-                  <img src={serviceForm.imageUrl} alt="Vista previa" className="mt-2 h-24 w-full rounded-lg object-cover border border-[#27272A]" />
+                  <img src={serviceForm.imageUrl} alt="Vista previa" referrerPolicy="no-referrer" className="mt-2 h-24 w-full rounded-lg object-cover border border-[#27272A]" />
                 )}
               </div>
               <div className="flex justify-end gap-2 pt-2">

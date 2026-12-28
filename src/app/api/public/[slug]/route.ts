@@ -93,6 +93,8 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
       date: r.booking_date,
       time: r.booking_time,
     })),
+  }, {
+    headers: { 'Cache-Control': 'no-store, max-age=0' },
   });
 }
 
