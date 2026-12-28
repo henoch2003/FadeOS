@@ -498,7 +498,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
 
   const waBookingUrl = (() => {
     if (!waDigits || !currentService) return '';
-    const msg = `💈 Hola *${tenant.name}*, acabo de reservar mi cita:\n• Servicio: ${currentService.name} (S/ ${currentService.price})\n• Barbero: ${currentBarber?.name || 'Cualquier barbero'}\n• Fecha: ${selectedDate}\n• Hora: ${selectedTime}\n• Nombre: ${clientName}`;
+    const msg = `💈 Hola *${tenant.name}*, acabo de reservar mi cita:\n• Servicio: ${currentService.name} (S/ ${currentService.price})\n• Especialista: ${currentBarber?.name || 'Cualquier especialista'}\n• Fecha: ${selectedDate}\n• Hora: ${selectedTime}\n• Nombre: ${clientName}`;
     return `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
   })();
 
@@ -576,6 +576,9 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
           }
           .bf-public-themed [class*="bg-white/5"]:not([data-keep-colors]):not([data-keep-colors] *),
           .bf-public-themed [class*="bg-white/10"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="bg-white/15"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="bg-black/35"]:not([data-keep-colors]):not([data-keep-colors] *),
+          .bf-public-themed [class*="bg-black/40"]:not([data-keep-colors]):not([data-keep-colors] *),
           .bf-public-themed [class*="bg-zinc-900"]:not([data-keep-colors]):not([data-keep-colors] *) {
             background-color: ${activePal.sidebar} !important;
           }
@@ -1158,8 +1161,9 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
         <main
           className="min-h-[calc(100vh-61px)] w-full max-w-full overflow-x-clip px-3 pb-14 pt-4 sm:px-4"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(217,170,79,0.22) 0%, rgba(18,18,21,0.95) 260px, #0B0B0D 620px)',
+            background: palIsLight
+              ? `linear-gradient(180deg, ${hexToRgba(activePal.accent, 0.14)} 0%, ${activePal.bg} 220px)`
+              : `linear-gradient(180deg, ${hexToRgba(activePal.accent, 0.22)} 0%, ${activePal.bg} 320px)`,
           }}
         >
           <div className="mx-auto max-w-4xl">
@@ -1208,7 +1212,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                               <p className="font-bold text-white">
                                 {mb.date} · {mb.time} — {mb.serviceName}
                               </p>
-                              <p className="text-[11px] text-zinc-400">Barbero: {mb.barberName} · {mb.status}</p>
+                              <p className="text-[11px] text-zinc-400">Especialista: {mb.barberName} · {mb.status}</p>
                             </div>
                             <button
                               type="button"
@@ -1247,30 +1251,56 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 <div className="md:col-span-7">
                   <div
                     key={swapKey}
-                    className="relative h-[430px] md:h-[520px] overflow-hidden rounded-[28px] bg-[#18181B] shadow-2xl shadow-black/70 border border-[#d9aa4f]/25"
+                    data-keep-colors="true"
+                    className="relative h-[430px] md:h-[520px] overflow-hidden rounded-[28px] shadow-xl border border-[#d9aa4f]/30"
+                    style={{
+                      background: `linear-gradient(145deg, ${hexToRgba(activePal.accent, 0.35)} 0%, #141418 55%, #09090B 100%)`,
+                    }}
                   >
-                    <img
-                      src={currentBarber?.imageUrl || FALLBACK_BARBER_PHOTOS[barberIdx % FALLBACK_BARBER_PHOTOS.length]}
-                      alt={currentBarber?.name || 'Barbero'}
-                      className="bf-swap-img absolute inset-0 h-full w-full object-cover object-top"
-                    />
+                    {currentBarber?.imageUrl ? (
+                      <img
+                        src={currentBarber.imageUrl}
+                        alt={currentBarber.name}
+                        referrerPolicy="no-referrer"
+                        className="bf-swap-img absolute inset-0 h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center">
+                        {tenant.logoUrl ? (
+                          <img
+                            src={tenant.logoUrl}
+                            alt={tenant.name}
+                            referrerPolicy="no-referrer"
+                            className="h-28 w-28 rounded-3xl object-cover shadow-2xl border-2"
+                            style={{ borderColor: activePal.accent }}
+                          />
+                        ) : (
+                          <div
+                            className="flex h-28 w-28 items-center justify-center rounded-3xl text-4xl font-black shadow-2xl"
+                            style={{ backgroundColor: activePal.accent, color: activePal.textOnAccent }}
+                          >
+                            {(currentBarber?.initials || tenant.name.slice(0, 2)).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div
                       className="pointer-events-none absolute inset-0"
                       style={{
                         background:
-                          'linear-gradient(90deg, rgba(0,0,0,0.65), transparent 52%), linear-gradient(transparent 48%, rgba(0,0,0,0.88))',
+                          'linear-gradient(90deg, rgba(0,0,0,0.55), transparent 52%), linear-gradient(transparent 48%, rgba(0,0,0,0.88))',
                       }}
                     />
-                    <div data-keep-colors="true" className="bf-vname bf-slide-n pointer-events-none absolute left-3 top-4 max-h-[calc(100%-115px)] overflow-hidden text-5xl md:text-6xl text-white/95 drop-shadow-[0_2px_20px_rgba(0,0,0,0.6)]">
-                      {(currentBarber?.name || 'BARBERO').split(' ')[0]}
+                    <div data-keep-colors="true" className="bf-vname bf-slide-n pointer-events-none absolute left-3 top-4 max-h-[calc(100%-115px)] overflow-hidden text-4xl md:text-5xl text-white/90 drop-shadow-[0_2px_20px_rgba(0,0,0,0.6)]">
+                      {(currentBarber?.name || 'EQUIPO').split(' ')[0]}
                     </div>
-                    <div className="bf-slide-n absolute bottom-5 left-5 right-20">
+                    <div data-keep-colors="true" className="bf-slide-n absolute bottom-5 left-5 right-24">
                       <p className="text-xl md:text-2xl font-black italic uppercase tracking-tight text-white">
-                        {currentBarber?.name || 'Barbero disponible'}
+                        {currentBarber?.name || 'Especialista disponible'}
                       </p>
-                      <p className="text-xs md:text-sm text-[#ecdcb2]">{currentBarber?.specialty || 'Especialista'}</p>
+                      <p className="text-xs md:text-sm text-[#f3d48b]">{currentBarber?.specialty || 'Especialista'}</p>
                     </div>
-                    <div className="absolute bottom-5 right-4 rounded-full bg-black/50 px-3 py-1 text-xs font-bold text-[#d9aa4f] backdrop-blur-md border border-[#d9aa4f]/30">
+                    <div data-keep-colors="true" className="absolute bottom-5 right-4 rounded-full bg-black/65 px-3 py-1 text-xs font-bold text-[#f3d48b] backdrop-blur-md border border-[#d9aa4f]/40">
                       ★ {currentBarber?.rating?.toFixed(1) || '4.9'}
                     </div>
                   </div>
@@ -1280,7 +1310,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   <div>
                     <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9aa4f]">Paso 1 de 4</p>
                     <h2 className="mt-1 text-2xl md:text-3xl font-black italic uppercase text-white">
-                      Elige tu barbero
+                      Elige tu especialista
                     </h2>
                     <p className="mt-1 text-sm text-zinc-400">
                       Toca una foto para cambiar de especialista antes de ver sus horarios libres.
