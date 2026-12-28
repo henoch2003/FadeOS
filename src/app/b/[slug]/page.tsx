@@ -1083,7 +1083,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
               </div>
 
               <div className="mt-5 flex justify-center">
-                <InstallAppButton appName={tenant.name} accentColor={accent} variant="pill" />
+                <InstallAppButton appName={tenant.name} logoUrl={tenant.logoUrl} accentColor={accent} variant="pill" />
               </div>
 
               {info?.address && (

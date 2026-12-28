@@ -21,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
           const tenant = await getTenantSeo(slug);
           if (tenant) {
             const iconImg = `${origin}/api/og-image/${encodeURIComponent(tenant.slug)}?kind=logo&size=192&v=${tenant.version}`;
+            const appleImg = `${origin}/api/og-image/${encodeURIComponent(tenant.slug)}?kind=logo&size=180&v=${tenant.version}`;
             const ogImg = `${origin}/api/og-image/${encodeURIComponent(tenant.slug)}?v=${tenant.version}`;
             return {
               metadataBase: new URL(origin),
@@ -28,7 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
               manifest: `/api/manifest?admin=1&slug=${encodeURIComponent(tenant.slug)}&v=${tenant.version}`,
               appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: tenant.name },
               description: tenant.seoDescription || `Panel de gestión de ${tenant.name}`,
-              icons: { icon: iconImg, apple: iconImg },
+              icons: {
+                icon: [{ url: iconImg, sizes: '192x192', type: 'image/png' }],
+                apple: [{ url: appleImg, sizes: '180x180', type: 'image/png' }],
+              },
               openGraph: {
                 title: tenant.name,
                 description: tenant.seoDescription,

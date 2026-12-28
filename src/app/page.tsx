@@ -876,6 +876,34 @@ export default function App() {
     [tenants, activeTenantId]
   );
 
+  // Keep PWA manifest, app icon and document title synced with active tenant's own logo & name
+  useEffect(() => {
+    if (!isAuthenticated || !activeTenant?.slug || typeof document === 'undefined') return;
+    const slug = encodeURIComponent(activeTenant.slug);
+    const ver = encodeURIComponent(String(activeTenant.logoUrl || '').slice(-16) + '-' + (activeTenant.name || ''));
+    document.title = activeTenant.name || 'FadeOS';
+    const manifestHref = `/api/manifest?admin=1&slug=${slug}&v=${ver}`;
+    let manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+    if (!manifestLink) {
+      manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      document.head.appendChild(manifestLink);
+    }
+    if (manifestLink.getAttribute('href') !== manifestHref) {
+      manifestLink.setAttribute('href', manifestHref);
+    }
+    const appleHref = `/api/og-image/${slug}?kind=logo&size=180&v=${ver}`;
+    let appleLink = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
+    if (!appleLink) {
+      appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      document.head.appendChild(appleLink);
+    }
+    if (appleLink.getAttribute('href') !== appleHref) {
+      appleLink.setAttribute('href', appleHref);
+    }
+  }, [isAuthenticated, activeTenant?.slug, activeTenant?.name, activeTenant?.logoUrl]);
+
   // Navigation & UI state
   const [section, setSection] = useState<NavSection>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);

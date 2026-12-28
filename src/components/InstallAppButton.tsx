@@ -32,6 +32,7 @@ export default function InstallAppButton({
   const [installed, setInstalled] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [isIos, setIsIos] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -40,7 +41,7 @@ export default function InstallAppButton({
     if (typeof window === 'undefined') return;
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
     }
 
     const standalone =
@@ -53,6 +54,7 @@ export default function InstallAppButton({
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIos(/iphone|ipad|ipod/.test(ua));
+    setIsAndroid(/android/.test(ua));
     setIsInAppBrowser(/fban|fbav|instagram|whatsapp|tiktok|line|wv/.test(ua));
 
     // Pick up early beforeinstallprompt captured in layout.tsx before this component mounted
@@ -89,6 +91,17 @@ export default function InstallAppButton({
 
   if (installed) return null;
 
+  const canDirectInstall = Boolean(
+    deferredPrompt || (typeof window !== 'undefined' && window.__fadeosDeferredPrompt)
+  );
+
+  function openInAndroidChrome() {
+    if (typeof window === 'undefined') return;
+    const cleanUrl = window.location.href.replace(/^https?:\/\//i, '');
+    const scheme = window.location.protocol.replace(':', '') || 'https';
+    window.location.href = `intent://${cleanUrl}#Intent;scheme=${scheme};package=com.android.chrome;end`;
+  }
+
   async function handleClick() {
     const promptEvt = deferredPrompt || (typeof window !== 'undefined' ? window.__fadeosDeferredPrompt : null);
     if (promptEvt) {
@@ -119,6 +132,7 @@ export default function InstallAppButton({
                     <img
                       src={logoUrl}
                       alt={appName}
+                      referrerPolicy="no-referrer"
                       className="h-11 w-11 shrink-0 rounded-xl border border-white/15 object-cover"
                     />
                   ) : (
@@ -131,7 +145,7 @@ export default function InstallAppButton({
                   )}
                   <div>
                     <h3 className="text-base font-bold text-white">Instalar {appName}</h3>
-                    <p className="text-xs text-zinc-400">App con ícono propio en tu celular (Android y iPhone)</p>
+                    <p className="text-xs text-zinc-400">App con el logo y nombre de {appName} en tu celular</p>
                   </div>
                 </div>
                 <button
@@ -144,12 +158,23 @@ export default function InstallAppButton({
               </div>
 
               {isInAppBrowser && (
-                <div className="flex items-start gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-xs text-yellow-200">
-                  <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-yellow-400" />
-                  <span>
-                    Estás dentro del navegador interno de WhatsApp/Instagram. Toca <strong>⋮</strong> arriba y elige{' '}
-                    <strong>Abrir en Chrome</strong> (o Safari en iPhone) para instalar la app.
-                  </span>
+                <div className="space-y-2.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-xs text-yellow-200">
+                  <div className="flex items-start gap-2">
+                    <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-yellow-400" />
+                    <span>
+                      Abriste este enlace dentro de WhatsApp/Instagram. Para instalar la app directa, ábrelo en{' '}
+                      <strong>{isIos ? 'Safari' : 'Chrome'}</strong>.
+                    </span>
+                  </div>
+                  {isAndroid && (
+                    <button
+                      type="button"
+                      onClick={openInAndroidChrome}
+                      className="w-full rounded-lg bg-yellow-400 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                    >
+                      Abrir directo en Chrome
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -170,7 +195,7 @@ export default function InstallAppButton({
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                     <span>
-                      3. Toca <strong>Agregar</strong> y listo: se abrirá como app nativa en pantalla completa.
+                      3. Toca <strong>Agregar</strong> y se instalará con el ícono y nombre de <strong>{appName}</strong>.
                     </span>
                   </li>
                 </ol>
@@ -191,7 +216,7 @@ export default function InstallAppButton({
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                     <span>
-                      3. Confirma en <strong>Instalar</strong> para tener el ícono en tu celular o PC.
+                      3. Confirma en <strong>Instalar</strong> y aparecerá con el logo y nombre de <strong>{appName}</strong>.
                     </span>
                   </li>
                 </ol>
@@ -217,10 +242,17 @@ export default function InstallAppButton({
         <button
           type="button"
           onClick={handleClick}
-          className={`flex w-full items-center gap-2.5 rounded-xl border border-yellow-500/35 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 transition-colors cursor-pointer ${className}`}
+          className={`flex w-full items-center justify-between gap-2 rounded-xl border border-yellow-500/35 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 transition-colors cursor-pointer ${className}`}
         >
-          <Download className="h-4 w-4 shrink-0" />
-          <span className="truncate">Instalar {appName}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <Download className="h-4 w-4 shrink-0" />
+            <span className="truncate">Instalar {appName}</span>
+          </span>
+          {canDirectInstall && (
+            <span className="shrink-0 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
+              1 clic
+            </span>
+          )}
         </button>
       ) : variant === 'pill' ? (
         <button
@@ -244,7 +276,7 @@ export default function InstallAppButton({
           className={`inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-500/20 transition-colors cursor-pointer ${className}`}
         >
           <Download className="h-3.5 w-3.5" />
-          Instalar App
+          Instalar {appName}
         </button>
       )}
 

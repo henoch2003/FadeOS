@@ -47,18 +47,20 @@ export async function GET(req: Request) {
     }
 
     const name = tenant?.name || 'FadeOS';
-    const icon192 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=192&v=${tenant?.version || '1'}`;
-    const icon512 = `/api/og-image/${encodeURIComponent(slug)}?kind=logo&size=512&v=${tenant?.version || '1'}`;
+    const ver = encodeURIComponent(tenant?.version || '1');
+    const encodedSlug = encodeURIComponent(slug);
+    const icon192 = `/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
+    const icon512 = `/api/og-image/${encodedSlug}?kind=logo&size=512&v=${ver}`;
 
     const manifest = {
-      id: isAdminApp ? `/admin/${encodeURIComponent(slug)}` : `/b/${encodeURIComponent(slug)}`,
+      id: isAdminApp ? `/admin/${encodedSlug}` : `/b/${encodedSlug}`,
       name,
-      short_name: name.slice(0, 14),
+      short_name: name.slice(0, 12),
       description: isAdminApp
         ? `Sistema de gestión de ${name}`
-        : tenant?.seoDescription || 'Reserva tu turno online, explora cortes y tienda.',
-      start_url: isAdminApp ? '/?source=pwa' : `/b/${encodeURIComponent(slug)}?source=pwa`,
-      scope: '/',
+        : tenant?.seoDescription || `Reserva tu turno online, explora los servicios y tienda de ${name}.`,
+      start_url: isAdminApp ? '/?source=pwa' : `/b/${encodedSlug}?source=pwa`,
+      scope: isAdminApp ? '/' : `/b/${encodedSlug}`,
       display: 'standalone',
       orientation: 'portrait',
       background_color: bgColor,
@@ -74,20 +76,21 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         'Content-Type': 'application/manifest+json; charset=utf-8',
-        'Cache-Control': 'no-store',
+        'Cache-Control': 'no-store, max-age=0',
       },
     });
   }
 
   const platform = await getPlatformSettings();
   const siteName = platform.siteName || 'FadeOS';
-  const icon192 = `/api/og-image/platform?kind=logo&size=192&v=${platform.version || '1'}`;
-  const icon512 = `/api/og-image/platform?kind=logo&size=512&v=${platform.version || '1'}`;
+  const ver = encodeURIComponent(platform.version || '1');
+  const icon192 = `/api/og-image/platform?kind=logo&size=192&v=${ver}`;
+  const icon512 = `/api/og-image/platform?kind=logo&size=512&v=${ver}`;
 
   const manifest = {
     id: '/',
-    name: `${siteName} — Gestión de Barberías`,
-    short_name: siteName.slice(0, 14),
+    name: siteName,
+    short_name: siteName.slice(0, 12),
     description: platform.seoDescription,
     start_url: '/?source=pwa',
     scope: '/',
@@ -106,7 +109,7 @@ export async function GET(req: Request) {
     status: 200,
     headers: {
       'Content-Type': 'application/manifest+json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store, max-age=0',
     },
   });
 }

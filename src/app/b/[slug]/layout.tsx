@@ -14,28 +14,32 @@ export async function generateMetadata({
 
   if (!tenant) {
     return {
-      title: 'Barbería — FadeOS',
-      description: 'Reserva tu turno online y explora nuestros cortes y productos.',
+      title: 'Reservas Online — FadeOS',
+      description: 'Reserva tu turno online y explora nuestros servicios y productos.',
     };
   }
 
-  const ogImg = `${origin}/api/og-image/${tenant.slug}?v=${tenant.version}`;
-  const iconImg = tenant.logoUrl
-    ? `${origin}/api/og-image/${tenant.slug}?kind=logo&v=${tenant.version}`
-    : undefined;
+  const encodedSlug = encodeURIComponent(tenant.slug);
+  const ver = encodeURIComponent(tenant.version || '1');
+  const ogImg = `${origin}/api/og-image/${encodedSlug}?v=${ver}`;
+  const icon192 = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
+  const appleIcon = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=180&v=${ver}`;
 
   return {
     metadataBase: new URL(origin),
-    title: tenant.seoTitle,
-    manifest: `/api/manifest?slug=${encodeURIComponent(tenant.slug)}`,
+    title: tenant.seoTitle || tenant.name,
+    manifest: `/api/manifest?slug=${encodedSlug}&v=${ver}`,
     appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: tenant.name },
     description: tenant.seoDescription,
-    icons: iconImg ? { icon: iconImg, apple: iconImg } : undefined,
+    icons: {
+      icon: [{ url: icon192, sizes: '192x192', type: 'image/png' }],
+      apple: [{ url: appleIcon, sizes: '180x180', type: 'image/png' }],
+    },
     openGraph: {
-      title: tenant.seoTitle,
+      title: tenant.seoTitle || tenant.name,
       description: tenant.seoDescription,
       siteName: tenant.name,
-      url: `${origin}/b/${tenant.slug}`,
+      url: `${origin}/b/${encodedSlug}`,
       type: 'website',
       locale: 'es_PE',
       images: [
@@ -49,7 +53,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: 'summary_large_image',
-      title: tenant.seoTitle,
+      title: tenant.seoTitle || tenant.name,
       description: tenant.seoDescription,
       images: [ogImg],
     },
