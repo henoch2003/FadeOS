@@ -1741,11 +1741,11 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 <div className="bf-pop mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#f3d48b] to-[#d9aa4f] text-black shadow-[0_0_30px_rgba(217,170,79,0.5)]">
                   <Check className="h-10 w-10 stroke-[3]" />
                 </div>
-                <h2 className="mt-6 text-3xl font-black italic uppercase text-white">¡Cita Confirmada!</h2>
+                <h2 className="mt-6 text-3xl font-black italic uppercase text-white">¡Reserva Registrada!</h2>
                 <p className="mt-2 text-sm text-zinc-300">
-                  Te esperamos el <strong className="text-[#d9aa4f]">{selectedDate}</strong> a las{' '}
+                  Tu turno del <strong className="text-[#d9aa4f]">{selectedDate}</strong> a las{' '}
                   <strong className="text-[#d9aa4f]">{selectedTime}</strong> con{' '}
-                  <strong className="text-white">{currentBarber?.name}</strong>.
+                  <strong className="text-white">{currentBarber?.name}</strong> está <strong className="text-amber-300">pendiente de confirmación</strong>. Envía tu comprobante de adelanto por WhatsApp para apartarlo.
                 </p>
 
                 <div className="mt-7 flex flex-col gap-3">

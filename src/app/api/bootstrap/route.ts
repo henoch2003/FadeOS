@@ -169,6 +169,7 @@ export async function GET(req: Request) {
         id: bk.id,
         clientId: bk.client_id || '',
         clientName: bk.client_name,
+        clientPhone: bk.client_phone || '',
         barberId: bk.barber_id || '',
         barberName: bk.barber_name,
         serviceId: bk.service_id || '',

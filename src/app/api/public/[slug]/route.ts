@@ -294,7 +294,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   try {
     await sql`
       INSERT INTO bookings (id, tenant_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
-      VALUES (${id}, ${tenantId}, ${clientName}, ${clientPhone}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Confirmada', 'web-publica')
+      VALUES (${id}, ${tenantId}, ${clientName}, ${clientPhone}, ${barberRows[0]?.id || ''}, ${barberRows[0]?.name || 'Cualquier barbero'}, ${srv.id}, ${srv.name}, ${Number(srv.price)}, ${date}, ${time}, 'Pendiente', 'web-publica')
     `;
   } catch (err: unknown) {
     const pgCode = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';

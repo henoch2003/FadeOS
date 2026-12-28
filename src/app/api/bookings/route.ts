@@ -25,6 +25,7 @@ export async function POST(req: Request) {
       id,
       clientId: String(body.clientId || ''),
       clientName: String(body.clientName || 'Cliente').trim().slice(0, 80),
+      clientPhone: String(body.clientPhone || '').trim().slice(0, 30),
       barberId: String(body.barberId || ''),
       barberName: String(body.barberName || 'Barbero'),
       serviceId: String(body.serviceId || ''),
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
       price: Math.max(0, Number(body.price) || 0),
       date: String(body.date || defaultDate),
       time: String(body.time || defaultTime),
-      status: isWalkInPaid ? 'En cola (Pagado)' : String(body.status || 'Confirmada'),
+      status: isWalkInPaid ? 'En cola (Pagado)' : String(body.status || 'Pendiente'),
       source: isWalkInPaid ? 'walk-in' : String(body.source || 'panel'),
     };
 
@@ -44,8 +45,8 @@ export async function POST(req: Request) {
       const tRows = await sql`SELECT slug, invoice_series FROM tenants WHERE id = ${tenantId} LIMIT 1`;
       if (tRows[0]?.slug) tenantSlug = tRows[0].slug;
       await sql`
-        INSERT INTO bookings (id, tenant_id, client_id, client_name, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
-        VALUES (${booking.id}, ${tenantId}, ${booking.clientId}, ${booking.clientName}, ${booking.barberId}, ${booking.barberName}, ${booking.serviceId}, ${booking.serviceName}, ${booking.price}, ${booking.date}, ${booking.time}, ${booking.status}, ${booking.source})
+        INSERT INTO bookings (id, tenant_id, client_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source)
+        VALUES (${booking.id}, ${tenantId}, ${booking.clientId}, ${booking.clientName}, ${booking.clientPhone}, ${booking.barberId}, ${booking.barberName}, ${booking.serviceId}, ${booking.serviceName}, ${booking.price}, ${booking.date}, ${booking.time}, ${booking.status}, ${booking.source})
       `;
 
       // If client paid upfront as walk-in, emit paid invoice atomically
