@@ -37,6 +37,34 @@ export async function POST(req: Request) {
     }
 
     if (!isOwnerSession(session)) return NextResponse.json({ error: 'Solo el dueño puede gestionar productos.' }, { status: 403 });
+
+    if (body.action === 'bulk_import' && Array.isArray(body.items)) {
+      const rawItems = body.items.slice(0, 500);
+      const created: Record<string, unknown>[] = [];
+      const sql = hasDatabase() ? await ensureDbReady() : null;
+      for (let i = 0; i < rawItems.length; i++) {
+        const it = rawItems[i] || {};
+        const name = String(it.name || '').trim();
+        if (!name) continue;
+        const id = `p-${Date.now()}-${i}-${crypto.randomBytes(3).toString('hex')}`;
+        const category = String(it.category || 'General').trim() || 'General';
+        const price = Math.max(0, Number(it.price) || 0);
+        const stock = Math.max(0, Math.trunc(Number(it.stock) || 0));
+        const description = String(it.description || '').trim();
+        const active = it.active !== false;
+        const tag = String(it.tag || '').trim();
+        const imageUrl = String(it.imageUrl || '').trim();
+        if (sql) {
+          await sql`
+            INSERT INTO products (id, tenant_id, name, category, price, stock, description, active, tag, image_url)
+            VALUES (${id}, ${tenantId}, ${name}, ${category}, ${price}, ${stock}, ${description}, ${active}, ${tag}, ${imageUrl})
+          `;
+        }
+        created.push({ id, name, category, price, stock, description, active, tag, imageUrl });
+      }
+      return NextResponse.json({ ok: true, count: created.length, items: created });
+    }
+
     const id = String(body.id || `p-${Date.now()}`);
     const imageUrl = String(body.imageUrl || '').trim();
     if (hasDatabase()) {

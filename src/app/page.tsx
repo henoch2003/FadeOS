@@ -9,6 +9,7 @@ import BarberModal from '@/components/BarberModal';
 import BarberQueueView from '@/components/BarberQueueView';
 import ReviewsModule from '@/components/ReviewsModule';
 import InstallAppButton from '@/components/InstallAppButton';
+import ExcelBulkImportModal, { downloadExcelTemplate, type ImportMode } from '@/components/ExcelBulkImportModal';
 import { SOCIAL_ICON_GALLERY, renderSocialBrandIcon } from '@/lib/socialIcons';
 import {
   LayoutDashboard,
@@ -61,6 +62,7 @@ import {
   BarChart3,
   Package,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -190,7 +192,7 @@ interface Invoice {
 interface Product {
   id: string;
   name: string;
-  category: 'Cabello' | 'Barba' | 'Afeitado' | 'Accesorios';
+  category: string;
   price: number;
   stock: number;
   description: string;
@@ -917,6 +919,7 @@ export default function App() {
 
   // Catalog modal state
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [excelImportMode, setExcelImportMode] = useState<ImportMode | null>(null);
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [tenantModules, setTenantModules] = useState<TenantModules>(DEFAULT_MODULES);
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -2780,7 +2783,29 @@ export default function App() {
           {/* 4. CATÁLOGO DE CORTES (ADMINISTRABLE)                          */}
           {/* ============================================================== */}
           {section === 'catalogo' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#27272A] bg-[#18181B] px-4 py-3">
+                <p className="text-xs text-zinc-400">
+                  Carga servicios uno por uno o importa todo tu catálogo desde Excel.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadExcelTemplate('services')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#121215] hover:border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" /> Plantilla Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExcelImportMode('services')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Importar Excel
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {services.map((srv) => (
                 <div
                   key={srv.id}
@@ -2882,6 +2907,7 @@ export default function App() {
                 </div>
               ))}
             </div>
+            </div>
           )}
 
           {/* ============================================================== */}
@@ -2911,9 +2937,26 @@ export default function App() {
                   </button>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadExcelTemplate('products')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272A] bg-[#121215] hover:border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" /> Plantilla Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExcelImportMode('products')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Importar Excel
+                  </button>
+                </div>
+
                 {storeTab === 'tienda' && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(['Todos', 'Cabello', 'Barba', 'Afeitado', 'Accesorios'] as const).map((cat) => (
+                  <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+                    {['Todos', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))].map((cat) => (
                       <button
                         key={cat}
                         type="button"
@@ -4394,6 +4437,23 @@ export default function App() {
             </form>
           </div>
         </div>
+      )}
+
+      {excelImportMode && (
+        <ExcelBulkImportModal
+          mode={excelImportMode}
+          tenantId={activeTenantId}
+          onClose={() => setExcelImportMode(null)}
+          onImported={(createdItems, count) => {
+            if (excelImportMode === 'products') {
+              setProducts((prev) => [...(createdItems as unknown as Product[]), ...prev]);
+              showToast(`${count} producto(s) importados desde Excel`);
+            } else {
+              setServices((prev) => [...(createdItems as unknown as CutService[]), ...prev]);
+              showToast(`${count} servicio(s) importados desde Excel`);
+            }
+          }}
+        />
       )}
 
       {/* Modal: Nuevo Producto */}
