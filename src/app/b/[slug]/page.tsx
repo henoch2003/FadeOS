@@ -780,46 +780,47 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
             )}
 
             <div className="relative z-10 flex w-full flex-col items-center px-6 pt-8 pb-6">
-              {/* Hero Logo / Banner */}
-              {tenant.bannerUrl ? (
-                <div
-                  className="relative w-full overflow-hidden rounded-2xl shadow-lg"
-                  style={{ border: `1.5px solid ${hexToRgba(accent, isPro ? 0.2 : 0.45)}` }}
-                >
-                  <img src={tenant.bannerUrl} alt={tenant.name} className="max-h-52 w-full object-cover" />
-                </div>
-              ) : (
-                <div className="relative">
-                  {tenant.logoUrl ? (
-                    <img
-                      src={tenant.logoUrl}
-                      alt={tenant.name}
-                      className="h-32 w-32 rounded-full object-cover p-1"
-                      style={{
-                        border: `2.5px solid ${accent}`,
-                        backgroundColor: isLight ? '#FFFFFF' : '#070709',
-                        boxShadow: isKing
-                          ? `0 0 28px ${hexToRgba(accent, 0.55)}`
-                          : `0 14px 32px -10px ${hexToRgba(accent, 0.5)}`,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      className="flex h-32 w-32 items-center justify-center rounded-full"
-                      style={{
-                        border: `2.5px solid ${accent}`,
-                        backgroundColor: isLight ? '#FFFFFF' : '#0B0B0D',
-                        color: accent,
-                        boxShadow: isKing
-                          ? `0 0 28px ${hexToRgba(accent, 0.55)}`
-                          : `0 14px 32px -10px ${hexToRgba(accent, 0.5)}`,
-                      }}
-                    >
-                      <Scissors className="h-12 w-12" />
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Hero Circular Emblem (matches template design even when bannerUrl is set) */}
+              {(() => {
+                const heroImage = tenant.logoUrl || tenant.bannerUrl;
+                return (
+                  <div className="relative">
+                    {heroImage ? (
+                      <div
+                        className="h-32 w-32 overflow-hidden rounded-full"
+                        style={{
+                          border: `2.5px solid ${accent}`,
+                          backgroundColor: isLight ? '#FFFFFF' : '#070709',
+                          boxShadow: isKing
+                            ? `0 0 28px ${hexToRgba(accent, 0.55)}`
+                            : `0 14px 32px -10px ${hexToRgba(accent, 0.45)}`,
+                        }}
+                      >
+                        <img
+                          src={heroImage}
+                          alt={tenant.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover object-center"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className="flex h-32 w-32 items-center justify-center rounded-full"
+                        style={{
+                          border: `2.5px solid ${accent}`,
+                          backgroundColor: isLight ? '#FFFFFF' : '#0B0B0D',
+                          color: accent,
+                          boxShadow: isKing
+                            ? `0 0 28px ${hexToRgba(accent, 0.55)}`
+                            : `0 14px 32px -10px ${hexToRgba(accent, 0.45)}`,
+                        }}
+                      >
+                        <Scissors className="h-12 w-12" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Template-specific script tagline accent */}
               <p
