@@ -496,6 +496,8 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   const isLight = theme.surfaceMode === 'light';
   const isPro = theme.preset === 'barber-pro';
   const isKing = theme.preset === 'barber-king';
+  const isMono = theme.preset === 'mono-blanco';
+  const isNoir = theme.preset === 'noir-plata';
 
   const cutCategories = ['Todos', ...Array.from(new Set(services.map((s) => s.category)))];
   const prodCategories = ['Todos', ...Array.from(new Set(products.map((p) => p.category)))];
@@ -747,20 +749,45 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
           <div
             className="relative z-10 mx-auto flex max-w-[440px] flex-col items-center overflow-hidden rounded-[30px] text-center"
             style={{
-              border: isPro
+              border: isPro || isMono
                 ? '1.5px solid rgba(15, 23, 42, 0.12)'
-                : `2px solid ${hexToRgba(accent, isKing ? 0.8 : 0.72)}`,
-              backgroundColor: isLight
-                ? hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.72 : 0.92)
-                : hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.58 : 0.84),
+                : isNoir
+                  ? '1.5px solid rgba(255, 255, 255, 0.28)'
+                  : `2px solid ${hexToRgba(accent, isKing ? 0.8 : 0.72)}`,
+              backgroundColor: isMono
+                ? hexToRgba('#FFFFFF', theme.bgImageUrl ? 0.85 : 0.98)
+                : isLight
+                  ? hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.72 : 0.92)
+                  : isNoir
+                    ? hexToRgba('#060608', theme.bgImageUrl ? 0.65 : 0.94)
+                    : hexToRgba(theme.bgColor, theme.bgImageUrl ? 0.58 : 0.84),
               backdropFilter: 'blur(20px)',
               boxShadow: isKing
                 ? `0 0 42px -6px ${hexToRgba(accent, 0.45)}, inset 0 0 28px -12px ${hexToRgba(accent, 0.28)}`
-                : isPro
-                  ? '0 24px 55px -20px rgba(15, 23, 42, 0.26)'
-                  : `0 24px 55px -18px ${hexToRgba(accent, 0.28)}`,
+                : isNoir
+                  ? '0 24px 60px -15px rgba(0, 0, 0, 0.85), inset 0 0 36px -16px rgba(255, 255, 255, 0.14)'
+                  : isPro || isMono
+                    ? '0 24px 55px -20px rgba(15, 23, 42, 0.22)'
+                    : `0 24px 55px -18px ${hexToRgba(accent, 0.28)}`,
             }}
           >
+            {/* TEMPLATE 5 (Noir Plata): Diagonal metallic silver/white corner stripes */}
+            {isNoir && (
+              <>
+                <div
+                  className="pointer-events-none absolute -left-14 top-4 h-8 w-52 -rotate-45 opacity-90"
+                  style={{
+                    background: 'repeating-linear-gradient(90deg, #F4F4F5 0 14px, #09090B 14px 28px)',
+                  }}
+                />
+                <div
+                  className="pointer-events-none absolute -right-14 bottom-5 h-7 w-52 -rotate-45 opacity-80"
+                  style={{
+                    background: 'repeating-linear-gradient(90deg, #E4E4E7 0 12px, #09090B 12px 24px)',
+                  }}
+                />
+              </>
+            )}
             {/* TEMPLATE 1 (Oro Negro): Top-left vertical gold-black barber stripe */}
             {theme.preset === 'oro-negro' && (
               <div
@@ -851,14 +878,23 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
               {isPro && (
                 <div className="mt-1 h-1 w-28 rounded-full bg-red-600/90" />
               )}
+              {isMono && (
+                <div className="mt-2 h-[2px] w-28 rounded-full bg-zinc-950" />
+              )}
 
               {/* Shop Title */}
               <h1
-                className={`mt-3 text-3xl font-extrabold tracking-tight bf-rise ${
-                  theme.preset === 'oro-negro' ? 'font-serif' : 'font-sans'
+                className={`mt-3 text-3xl font-extrabold bf-rise ${
+                  theme.preset === 'oro-negro'
+                    ? 'font-serif tracking-tight'
+                    : isNoir
+                      ? 'font-serif uppercase tracking-[0.2em]'
+                      : isMono
+                        ? 'font-sans uppercase tracking-[0.06em]'
+                        : 'font-sans tracking-tight'
                 }`}
                 style={{
-                  color: theme.preset === 'oro-negro' ? accent : isLight ? '#0F172A' : '#FFFFFF',
+                  color: theme.preset === 'oro-negro' ? accent : isLight ? '#09090B' : '#FFFFFF',
                 }}
               >
                 {tenant.name}
@@ -896,18 +932,25 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                       aria-label={s.label}
                       className="flex h-10 w-10 items-center justify-center rounded-full transition-all hover:-translate-y-0.5"
                       style={
-                        isPro
+                        isPro || isMono
                           ? {
-                              backgroundColor: accent,
+                              backgroundColor: isMono ? '#09090B' : accent,
                               color: '#FFFFFF',
-                              boxShadow: '0 6px 14px -5px rgba(15, 23, 42, 0.45)',
+                              boxShadow: '0 6px 14px -5px rgba(15, 23, 42, 0.4)',
                             }
-                          : {
-                              border: `1.5px solid ${hexToRgba(accent, isKing ? 0.85 : 0.72)}`,
-                              backgroundColor: hexToRgba(theme.bgColor, 0.55),
-                              color: isKing ? '#FFFFFF' : accent,
-                              boxShadow: isKing ? `0 0 14px ${hexToRgba(accent, 0.45)}` : undefined,
-                            }
+                          : isNoir
+                            ? {
+                                border: '1.5px solid rgba(255, 255, 255, 0.9)',
+                                backgroundColor: 'rgba(9, 9, 11, 0.85)',
+                                color: '#FFFFFF',
+                                boxShadow: '0 0 14px rgba(255, 255, 255, 0.25)',
+                              }
+                            : {
+                                border: `1.5px solid ${hexToRgba(accent, isKing ? 0.85 : 0.72)}`,
+                                backgroundColor: hexToRgba(theme.bgColor, 0.55),
+                                color: isKing ? '#FFFFFF' : accent,
+                                boxShadow: isKing ? `0 0 14px ${hexToRgba(accent, 0.45)}` : undefined,
+                              }
                       }
                     >
                       {socialIcon(s.platform)}
@@ -1165,6 +1208,22 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     boxShadow: `0 0 10px ${accent}`,
                   }}
                 />
+              </div>
+            )}
+
+            {isNoir && (
+              <div className="w-full space-y-1.5 px-6 pb-6 pt-1">
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-white/60" />
+                  <Scissors className="h-4 w-4 text-white" />
+                  <div className="h-px flex-1 bg-white/60" />
+                </div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-white">
+                  {tenant.name}
+                </p>
+                <p className="text-[9px] font-semibold uppercase tracking-[0.26em] text-zinc-400">
+                  ESTILO · CALIDAD · CONFIANZA
+                </p>
               </div>
             )}
           </div>

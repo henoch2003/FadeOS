@@ -1,4 +1,4 @@
-export type ThemePresetId = 'oro-negro' | 'barber-pro' | 'barber-king';
+export type ThemePresetId = 'oro-negro' | 'barber-pro' | 'barber-king' | 'mono-blanco' | 'noir-plata';
 
 export type PanelPaletteId =
   | 'oro-grafito'
@@ -253,6 +253,38 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetMeta> = {
       bgBlur: 16,
       bgOverlay: 74,
       textColor: '#F1F5F9',
+      surfaceMode: 'dark',
+    },
+  },
+  'mono-blanco': {
+    id: 'mono-blanco',
+    name: 'Minimalista · Blanco & Negro',
+    subtitle: 'Fondo blanco puro con íconos negros y botones limpios',
+    theme: {
+      preset: 'mono-blanco',
+      panelPalette: 'blanco-oro',
+      accentColor: '#09090B',
+      bgColor: '#FFFFFF',
+      bgImageUrl: '',
+      bgBlur: 12,
+      bgOverlay: 84,
+      textColor: '#09090B',
+      surfaceMode: 'light',
+    },
+  },
+  'noir-plata': {
+    id: 'noir-plata',
+    name: 'Noir Plata · Negro & Blanco',
+    subtitle: 'Negro elegante con franjas plata y botones con borde luminoso',
+    theme: {
+      preset: 'noir-plata',
+      panelPalette: 'oro-grafito',
+      accentColor: '#F4F4F5',
+      bgColor: '#060608',
+      bgImageUrl: '',
+      bgBlur: 16,
+      bgOverlay: 76,
+      textColor: '#FFFFFF',
       surfaceMode: 'dark',
     },
   },

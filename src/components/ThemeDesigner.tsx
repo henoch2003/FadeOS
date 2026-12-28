@@ -45,6 +45,9 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
   const t = THEME_PRESETS[id].theme;
   const isPro = id === 'barber-pro';
   const isKing = id === 'barber-king';
+  const isMono = id === 'mono-blanco';
+  const isNoir = id === 'noir-plata';
+  const isLightMini = isPro || isMono;
   const accent = t.accentColor;
 
   return (
@@ -53,8 +56,12 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
       className="relative mx-auto flex h-56 w-full flex-col items-center justify-between overflow-hidden rounded-2xl px-3 py-3 text-center"
       style={{
         backgroundColor: t.bgColor,
-        border: isPro ? '1px solid rgba(15, 23, 42, 0.16)' : `1.5px solid ${accent}`,
-        boxShadow: isKing ? `inset 0 0 18px ${hexToRgba(accent, 0.3)}` : undefined,
+        border: isLightMini ? '1px solid rgba(15, 23, 42, 0.16)' : isNoir ? '1.5px solid rgba(255,255,255,0.4)' : `1.5px solid ${accent}`,
+        boxShadow: isKing
+          ? `inset 0 0 18px ${hexToRgba(accent, 0.3)}`
+          : isNoir
+            ? 'inset 0 0 22px rgba(255,255,255,0.08)'
+            : undefined,
       }}
     >
       {/* Signature corner / side barber stripes */}
@@ -82,40 +89,60 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
           }}
         />
       )}
+      {isNoir && (
+        <>
+          <div
+            className="pointer-events-none absolute -left-8 top-2 h-3.5 w-24 -rotate-45 opacity-90"
+            style={{
+              background: 'repeating-linear-gradient(90deg, #E4E4E7 0 7px, #09090B 7px 14px)',
+            }}
+          />
+          <div
+            className="pointer-events-none absolute -right-8 bottom-3 h-3 w-24 -rotate-45 opacity-80"
+            style={{
+              background: 'repeating-linear-gradient(90deg, #E4E4E7 0 6px, #09090B 6px 12px)',
+            }}
+          />
+        </>
+      )}
 
       {/* Top mini avatar + title */}
       <div className="relative z-10 flex flex-col items-center pt-1">
         <div
           className="flex h-10 w-10 items-center justify-center rounded-full"
           style={{
-            border: `1.5px solid ${accent}`,
-            backgroundColor: isPro ? '#FFFFFF' : '#0B0B0D',
-            color: accent,
+            border: isNoir ? '1.5px solid #FFFFFF' : `1.5px solid ${accent}`,
+            backgroundColor: isLightMini ? '#FFFFFF' : '#0B0B0D',
+            color: isNoir ? '#FFFFFF' : accent,
+            boxShadow: isNoir ? '0 0 10px rgba(255,255,255,0.3)' : undefined,
           }}
         >
           <Scissors className="h-4 w-4" />
         </div>
         <p
-          className={`mt-1.5 text-[11px] font-extrabold leading-tight ${id === 'oro-negro' ? 'font-serif' : ''}`}
-          style={{ color: id === 'oro-negro' ? accent : isPro ? '#0F172A' : '#FFFFFF' }}
+          className={`mt-1.5 text-[11px] font-extrabold leading-tight ${id === 'oro-negro' || isNoir ? 'font-serif tracking-wider' : ''}`}
+          style={{ color: id === 'oro-negro' ? accent : isLightMini ? '#09090B' : '#FFFFFF' }}
         >
-          {id === 'oro-negro' ? 'Royal Cut' : isPro ? 'Barber Pro' : 'Barber King'}
+          {id === 'oro-negro' ? 'Royal Cut' : isPro ? 'Barber Pro' : isKing ? 'Barber King' : isMono ? 'Minimalista' : 'Noir Plata'}
         </p>
+        {isMono && <div className="my-0.5 h-[1.5px] w-10 bg-zinc-900" />}
         <p
           className="text-[7px] font-bold uppercase tracking-[0.18em] opacity-75"
-          style={{ color: isPro ? '#334155' : accent }}
+          style={{ color: isLightMini ? '#334155' : isNoir ? '#D4D4D8' : accent }}
         >
-          CORTE · BARBA · ESTILO
+          ESTILO · CALIDAD
         </p>
         <div className="mt-1.5 flex gap-1">
-          {[1, 2, 3, 4].map((dot) => (
+          {[1, 2, 3].map((dot) => (
             <span
               key={dot}
               className="h-3 w-3 rounded-full"
               style={
-                isPro
+                isLightMini
                   ? { backgroundColor: accent }
-                  : { border: `1px solid ${accent}`, backgroundColor: hexToRgba(accent, 0.12) }
+                  : isNoir
+                    ? { border: '1px solid #FFFFFF', backgroundColor: '#09090B', boxShadow: '0 0 6px rgba(255,255,255,0.28)' }
+                    : { border: `1px solid ${accent}`, backgroundColor: hexToRgba(accent, 0.12) }
               }
             />
           ))}
@@ -131,7 +158,7 @@ function MiniTemplatePhone({ id }: { id: ThemePresetId }) {
             style={{
               border: isPro ? '1px solid rgba(15,23,42,0.12)' : `1px solid ${hexToRgba(accent, 0.78)}`,
               backgroundColor: isPro ? 'rgba(255,255,255,0.92)' : hexToRgba(t.bgColor, 0.75),
-              color: isPro ? '#0F172A' : '#FFFFFF',
+              color: isLightMini ? '#09090B' : '#FFFFFF',
               boxShadow: isKing ? `0 0 8px -2px ${hexToRgba(accent, 0.6)}` : undefined,
             }}
           >
