@@ -6,6 +6,62 @@ import { dispatchN8nEvent } from '@/lib/n8n';
 
 export const dynamic = 'force-dynamic';
 
+export async function GET() {
+  const session = getServerSession();
+  if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!hasDatabase()) {
+    return NextResponse.json({ ok: true, bookings: [] }, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', Pragma: 'no-cache', Expires: '0' } });
+  }
+  try {
+    const sql = await ensureDbReady();
+    const tenantId = session.tenantId;
+    const rows = await sql`
+      SELECT id, client_id, client_name, client_phone, barber_id, barber_name, service_id, service_name, price, booking_date, booking_time, status, source
+      FROM bookings
+      WHERE tenant_id = ${tenantId}
+      ORDER BY booking_date DESC, booking_time DESC
+      LIMIT 200
+    `;
+    const roleLower = String(session.role || 'owner').toLowerCase();
+    const isBarberRole = roleLower === 'barber';
+    const myBarberId = String(session.barberId || '');
+    const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+    const filtered = isBarberRole
+      ? rows.filter((b) => {
+          const isToday = String(b.booking_date || '') === todayLima;
+          const assigned = String(b.barber_id || '');
+          if (!myBarberId) return true;
+          if (assigned === myBarberId) return true;
+          return assigned === '' && isToday;
+        })
+      : rows;
+    return NextResponse.json(
+      {
+        ok: true,
+        bookings: filtered.map((bk) => ({
+          id: String(bk.id),
+          clientId: String(bk.client_id || ''),
+          clientName: String(bk.client_name || ''),
+          clientPhone: String(bk.client_phone || ''),
+          barberId: String(bk.barber_id || ''),
+          barberName: String(bk.barber_name || ''),
+          serviceId: String(bk.service_id || ''),
+          serviceName: String(bk.service_name || ''),
+          price: Number(bk.price || 0),
+          date: String(bk.booking_date || ''),
+          time: String(bk.booking_time || ''),
+          status: String(bk.status || 'Pendiente'),
+          source: String(bk.source || ''),
+        })),
+      },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', Pragma: 'no-cache', Expires: '0' } }
+    );
+  } catch (err) {
+    console.error('[api/bookings GET]', err);
+    return NextResponse.json({ error: 'Error consultando reservas.' }, { status: 500 });
+  }
+}
+
 export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });

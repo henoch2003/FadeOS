@@ -359,6 +359,9 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
             }
           : prev
       );
+      try {
+        window.localStorage.setItem('fadeos_booking_ping', String(Date.now()));
+      } catch {}
       setStep(5);
     } catch {
       setBookingError('Error de conexión al guardar tu reserva.');

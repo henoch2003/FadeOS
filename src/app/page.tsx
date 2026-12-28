@@ -63,6 +63,8 @@ import {
   Package,
   RefreshCw,
   FileSpreadsheet,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -938,6 +940,25 @@ export default function App() {
 
   // Section-specific UI states
   const [bookingFilter, setBookingFilter] = useState<'Todas' | BookingStatus>('Todas');
+  const [voiceAlertEnabled, setVoiceAlertEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('fadeos_voice_alert');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const voiceAlertEnabledRef = useRef<boolean>(voiceAlertEnabled);
+  useEffect(() => {
+    voiceAlertEnabledRef.current = voiceAlertEnabled;
+    try {
+      window.localStorage.setItem('fadeos_voice_alert', voiceAlertEnabled ? '1' : '0');
+    } catch {}
+  }, [voiceAlertEnabled]);
+  const knownBookingIdsRef = useRef<Set<string>>(new Set());
+  const bookingsSeededRef = useRef<boolean>(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [newBooking, setNewBooking] = useState({
     clientId: INITIAL_CLIENTS[0].id,
@@ -1129,7 +1150,15 @@ export default function App() {
             if (Array.isArray(data.services)) setServices(data.services);
             if (Array.isArray(data.barbers)) setBarbers(data.barbers);
             if (Array.isArray(data.clients)) setClients(data.clients);
-            if (Array.isArray(data.bookings)) setBookings(data.bookings);
+            if (Array.isArray(data.bookings)) {
+              setBookings(data.bookings);
+              const seeded = new Set<string>();
+              data.bookings.forEach((bk: Booking) => {
+                if (bk && bk.id) seeded.add(bk.id);
+              });
+              knownBookingIdsRef.current = seeded;
+              bookingsSeededRef.current = true;
+            }
             if (Array.isArray(data.products)) setProducts(data.products);
             if (Array.isArray(data.socials)) setSocials(data.socials);
             if (Array.isArray(data.invoices)) setInvoices(data.invoices);
@@ -1148,9 +1177,168 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
+    const t = setTimeout(() => setToast(null), 4200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  const playChimeTone = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = audioCtxRef.current || new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      const now = ctx.currentTime;
+      const notes = [587.33, 880]; // D5 -> A5 chime
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.34);
+      });
+    } catch {
+      // ignore audio restrictions
+    }
+  };
+
+  const playBookingVoiceAlert = (spokenText: string) => {
+    playChimeTone();
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(spokenText);
+      utter.lang = 'es-PE';
+      utter.rate = 1.0;
+      utter.pitch = 1.0;
+      utter.volume = 1.0;
+      const voices = synth.getVoices ? synth.getVoices() : [];
+      const esVoice =
+        voices.find((v) => /es[-_]PE/i.test(v.lang)) ||
+        voices.find((v) => /es[-_](419|MX|CO|AR|CL)/i.test(v.lang)) ||
+        voices.find((v) => /^es/i.test(v.lang));
+      if (esVoice) utter.voice = esVoice;
+      setTimeout(() => {
+        try {
+          synth.speak(utter);
+        } catch {}
+      }, 240);
+    } catch {
+      // ignore speech errors
+    }
+  };
+
+  const toggleVoiceAlert = () => {
+    const next = !voiceAlertEnabled;
+    setVoiceAlertEnabled(next);
+    if (next) {
+      playBookingVoiceAlert('Alerta de voz activada. Te avisaré cuando llegue una nueva reserva.');
+      showToast('Alerta de voz activada');
+    } else {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {}
+      showToast('Alerta de voz silenciada', 'info');
+    }
+  };
+
+  const testVoiceAlert = () => {
+    if (!voiceAlertEnabled) setVoiceAlertEnabled(true);
+    playBookingVoiceAlert('Atención, nueva reserva de cliente para corte a las 4 de la tarde.');
+    showToast('Probando alerta de voz...');
+  };
+
+  // Live auto-sync every 5s (even in background tabs) + instant sync on focus/visibility/cross-tab booking
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let alive = true;
+    let inFlight = false;
+    const pollBookings = async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetch(`/api/bookings?_t=${Date.now()}`, {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!alive || !Array.isArray(json?.bookings)) return;
+        const list = json.bookings as Booking[];
+
+        if (!bookingsSeededRef.current) {
+          const seeded = new Set<string>();
+          list.forEach((bk) => { if (bk.id) seeded.add(bk.id); });
+          knownBookingIdsRef.current = seeded;
+          bookingsSeededRef.current = true;
+          setBookings(list);
+          return;
+        }
+
+        const incoming: Booking[] = [];
+        list.forEach((bk) => {
+          if (bk.id && !knownBookingIdsRef.current.has(bk.id)) {
+            incoming.push(bk);
+            knownBookingIdsRef.current.add(bk.id);
+          }
+        });
+
+        setBookings(list);
+
+        if (incoming.length > 0) {
+          const latest = incoming[0];
+          const toastMsg =
+            incoming.length === 1
+              ? `Nueva reserva: ${latest.clientName} — ${latest.serviceName} (${latest.time})`
+              : `${incoming.length} nuevas reservas · Última: ${latest.clientName} (${latest.time})`;
+          showToast(toastMsg);
+          if (voiceAlertEnabledRef.current) {
+            const spoken =
+              incoming.length === 1
+                ? `Nueva reserva de ${latest.clientName}, para ${latest.serviceName}, a las ${latest.time}.`
+                : `Atención, tienes ${incoming.length} nuevas reservas. Última de ${latest.clientName}, a las ${latest.time}.`;
+            playBookingVoiceAlert(spoken);
+          }
+        }
+      } catch {
+        // silent network retry on next tick
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const onFocusOrVisible = () => {
+      if (!document.hidden) void pollBookings();
+    };
+    const onStoragePing = (e: StorageEvent) => {
+      if (e.key === 'fadeos_booking_ping') void pollBookings();
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pollBookings();
+    }, 5000);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('storage', onStoragePing);
+
+    return () => {
+      alive = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('storage', onStoragePing);
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1382,12 +1570,19 @@ export default function App() {
       status: walkInPaid ? 'En cola (Pagado)' : newBooking.status,
       source: walkInPaid ? 'walk-in' : 'panel',
     };
+    knownBookingIdsRef.current.add(created.id);
     setBookings((prev) => [created, ...prev]);
     void apiCall('/api/bookings', 'POST', {
       ...created,
       tenantId: activeTenantId,
       walkInPaid,
       paymentMethod: walkInMethod,
+    }).then((res) => {
+      const serverBk = (res as { booking?: { id?: string } } | null)?.booking;
+      if (serverBk?.id) {
+        knownBookingIdsRef.current.add(serverBk.id);
+        setBookings((prev) => prev.map((x) => (x.id === created.id ? { ...x, id: serverBk.id as string } : x)));
+      }
     });
     if (walkInPaid) {
       setWalkInPaid(false);
@@ -2359,6 +2554,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleVoiceAlert}
+              title={voiceAlertEnabled ? 'Alerta de voz activa para nuevas reservas (clic para silenciar)' : 'Alerta de voz silenciada (clic para activar)'}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                voiceAlertEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-[#27272A] bg-[#18181B] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {voiceAlertEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              <span className="hidden sm:inline">{voiceAlertEnabled ? 'Voz activa' : 'Voz off'}</span>
+            </button>
             {section === 'tienda' && (
               <button
                 type="button"
@@ -2684,15 +2892,29 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {bookingFilter !== 'Todas' && (
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                    En vivo (5s)
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setBookingFilter('Todas')}
-                    className="text-xs font-medium text-zinc-400 hover:text-yellow-400 cursor-pointer"
+                    onClick={testVoiceAlert}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
                   >
-                    Limpiar filtros
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Probar voz
                   </button>
-                )}
+                  {bookingFilter !== 'Todas' && (
+                    <button
+                      type="button"
+                      onClick={() => setBookingFilter('Todas')}
+                      className="text-xs font-medium text-zinc-400 hover:text-yellow-400 cursor-pointer"
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-[#27272A] bg-[#18181B]">
