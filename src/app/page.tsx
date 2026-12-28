@@ -102,7 +102,7 @@ type NavSection =
   | 'marketing';
 
 type BookingStatus = 'Confirmada' | 'Pendiente' | 'Completada' | 'Cancelada' | 'En cola (Pagado)' | 'En silla' | 'No llegó';
-type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida';
+type InvoiceStatus = 'Pagada' | 'Pendiente' | 'Vencida' | 'Anulada';
 type PaymentMethod = 'Yape' | 'Plin' | 'BCP' | 'Efectivo' | 'Tarjeta' | 'Transferencia' | 'Stripe';
 type AgentTone = 'Profesional' | 'Amigable' | 'Casual';
 
@@ -745,6 +745,7 @@ function StatusBadge({ status }: { status: BookingStatus | InvoiceStatus }) {
     Pendiente: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
     Completada: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
     Vencida: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    Anulada: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30 line-through',
     Cancelada: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
     'En cola (Pagado)': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
     'En silla': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
@@ -1041,6 +1042,7 @@ export default function App() {
   // Billing state
   const [billingTab, setBillingTab] = useState<'facturas' | 'reportes'>('facturas');
   const [invoiceFilter, setInvoiceFilter] = useState<'Todas' | InvoiceStatus>('Todas');
+  const [invoiceIsTest, setInvoiceIsTest] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [invoiceForm, setInvoiceForm] = useState<{
     clientName: string;
@@ -1401,12 +1403,13 @@ export default function App() {
 
   const billingStats = useMemo(() => {
     const monthPrefix = todayLima.slice(0, 7);
-    const todayTotal = invoices.filter((i) => i.date === todayLima && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
-    const monthTotal = invoices.filter((i) => String(i.date || '').startsWith(monthPrefix) && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
-    const paidTotal = invoices.filter((i) => i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
-    const pendingTotal = invoices.filter((i) => i.status !== 'Pagada').reduce((a, b) => a + b.amount, 0);
-    const grandTotal = invoices.reduce((a, b) => a + b.amount, 0);
-    return { todayTotal, monthTotal, paidTotal, pendingTotal, grandTotal };
+    const valid = invoices.filter((i) => i.status !== 'Anulada' && !/^PRU-/i.test(String(i.number || '')));
+    const todayTotal = valid.filter((i) => i.date === todayLima && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const monthTotal = valid.filter((i) => String(i.date || '').startsWith(monthPrefix) && i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const paidTotal = valid.filter((i) => i.status === 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const pendingTotal = valid.filter((i) => i.status !== 'Pagada').reduce((a, b) => a + b.amount, 0);
+    const grandTotal = valid.reduce((a, b) => a + b.amount, 0);
+    return { todayTotal, monthTotal, paidTotal, pendingTotal, grandTotal, validCount: valid.length };
   }, [invoices, todayLima]);
 
   const realDashboard = useMemo(() => {
@@ -1428,7 +1431,7 @@ export default function App() {
       let ingresos = 0;
       let tienda = 0;
       for (const inv of invoices) {
-        if (inv.status !== 'Pagada' || !String(inv.date || '').startsWith(key)) continue;
+        if (inv.status !== 'Pagada' || /^PRU-/i.test(String(inv.number || '')) || !String(inv.date || '').startsWith(key)) continue;
         const isStore = /tienda|web-|fac-/i.test(`${inv.concept || ''} ${inv.number || ''}`);
         if (isStore) tienda += Number(inv.amount || 0);
         else ingresos += Number(inv.amount || 0);
@@ -1842,17 +1845,32 @@ export default function App() {
     showToast('Producto eliminado', 'info');
   };
 
-  const handleCreateInvoice = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
+  const getSeriesSeq = (invNumber: string, series: string): number => {
+    const escaped = series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`^${escaped}-(\\d+)$`, 'i').exec(String(invNumber || '').trim());
+    if (!m) return 0;
+    const n = parseInt(m[1], 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+
+  const latestSeriesSeq = useMemo(() => {
     const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
     let maxSeq = 0;
     invoices.forEach((inv) => {
-      const m = new RegExp(`^${series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`, 'i').exec(inv.number.trim());
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (n > maxSeq) maxSeq = n;
-      }
+      const n = getSeriesSeq(inv.number, series);
+      if (n > maxSeq) maxSeq = n;
+    });
+    return maxSeq;
+  }, [invoices, activeTenant.invoiceSeries]);
+
+  const handleCreateInvoice = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
+    const series = invoiceIsTest ? 'PRU' : (activeTenant.invoiceSeries || 'B001').toUpperCase();
+    let maxSeq = 0;
+    invoices.forEach((inv) => {
+      const n = getSeriesSeq(inv.number, series);
+      if (n > maxSeq) maxSeq = n;
     });
     const nextNum = `${series}-${String(maxSeq + 1).padStart(4, '0')}`;
     const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
@@ -1867,8 +1885,9 @@ export default function App() {
       paymentMethod: invoiceForm.paymentMethod,
       concept: invoiceForm.concept.trim() || 'Servicios de Barbería',
     };
+    const sendAsTest = invoiceIsTest;
     setInvoices((prev) => [created, ...prev]);
-    void apiCall('/api/invoices', 'POST', { ...created, number: '', tenantId: activeTenantId }).then((res) => {
+    void apiCall('/api/invoices', 'POST', { ...created, number: '', isTest: sendAsTest, tenantId: activeTenantId }).then((res) => {
       const r = res as { id?: string; number?: string } | null;
       if (r?.id) {
         setInvoices((prev) =>
@@ -1877,29 +1896,59 @@ export default function App() {
       }
     });
     setInvoiceModalOpen(false);
+    setInvoiceIsTest(false);
     setInvoiceItems([]);
     setInvoiceSearch('');
     setInvoiceForm({ clientName: '', concept: '', amount: '0', paymentMethod: 'Yape', status: 'Pagada' });
-    showToast(`Comprobante ${nextNum} creado (${created.paymentMethod})`);
+    showToast(sendAsTest ? `Comprobante de prueba ${nextNum} creado (no afecta caja)` : `Comprobante ${nextNum} creado (${created.paymentMethod})`);
+  };
+
+  const handleVoidInvoice = async (inv: Invoice) => {
+    const reason = window.prompt(
+      `Motivo para anular ${inv.number} (${inv.clientName} · ${formatPEN(inv.amount)}).\nEl correlativo se mantiene sin huecos y deja de sumar en caja:`,
+      'Error de monto'
+    );
+    if (reason === null) return;
+    const cleanReason = reason.trim() || 'Anulada por caja';
+    const nextConcept = inv.concept.includes('[Anulada:') ? inv.concept : `${inv.concept} [Anulada: ${cleanReason}]`.trim();
+    setInvoices((prev) => prev.map((x) => (x.id === inv.id ? { ...x, status: 'Anulada', concept: nextConcept } : x)));
+    const res = await apiCall('/api/invoices', 'PATCH', { id: inv.id, status: 'Anulada', reason: cleanReason });
+    if (!res) {
+      showToast('No se pudo anular el comprobante en el servidor', 'info');
+      return;
+    }
+    showToast(`Comprobante ${inv.number} anulado (correlativo intacto)`);
   };
 
   const handleDeleteInvoice = async (inv: Invoice) => {
+    const isTestVoucher = /^PRU-/i.test(inv.number);
     if (
       !window.confirm(
-        `¿Eliminar el comprobante ${inv.number} (${inv.clientName} · ${formatPEN(inv.amount)})? El correlativo se reajustará automáticamente.`
+        isTestVoucher
+          ? `¿Eliminar el comprobante de prueba ${inv.number}?`
+          : `¿Eliminar definitivamente el último comprobante ${inv.number} (${inv.clientName} · ${formatPEN(inv.amount)})? El correlativo retrocederá al número anterior.`
       )
     ) {
       return;
     }
-    setInvoices((prev) => prev.filter((x) => x.id !== inv.id));
-    const res = (await apiCall(`/api/invoices?id=${encodeURIComponent(inv.id)}`, 'DELETE')) as {
-      ok?: boolean;
-      nextNumber?: string;
-    } | null;
-    if (res?.nextNumber) {
-      showToast(`Comprobante ${inv.number} eliminado · Próximo correlativo: ${res.nextNumber}`);
-    } else {
-      showToast(`Comprobante ${inv.number} eliminado`, 'info');
+    try {
+      const resp = await fetch(`/api/invoices?id=${encodeURIComponent(inv.id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        showToast(data?.error || 'No se pudo eliminar el comprobante', 'info');
+        return;
+      }
+      setInvoices((prev) => prev.filter((x) => x.id !== inv.id));
+      if (!isTestVoucher && data?.nextNumber) {
+        showToast(`Comprobante ${inv.number} eliminado · Próximo correlativo: ${data.nextNumber}`);
+      } else {
+        showToast(`Comprobante ${inv.number} eliminado`, 'info');
+      }
+    } catch {
+      showToast('Error de conexión al eliminar comprobante', 'info');
     }
   };
 
@@ -4090,7 +4139,7 @@ export default function App() {
 
                 {billingTab === 'facturas' && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {(['Todas', 'Pagada', 'Pendiente', 'Vencida'] as const).map((st) => (
+                    {(['Todas', 'Pagada', 'Pendiente', 'Vencida', 'Anulada'] as const).map((st) => (
                       <button
                         key={st}
                         type="button"
@@ -4101,7 +4150,7 @@ export default function App() {
                             : 'bg-[#18181B] text-zinc-400 border border-[#27272A]'
                         }`}
                       >
-                        {st === 'Pagada' ? 'Pagadas' : st === 'Pendiente' ? 'Pendientes' : st === 'Vencida' ? 'Vencidas' : 'Todas'}
+                        {st === 'Pagada' ? 'Pagadas' : st === 'Pendiente' ? 'Pendientes' : st === 'Vencida' ? 'Vencidas' : st === 'Anulada' ? 'Anuladas' : 'Todas'}
                       </button>
                     ))}
                   </div>
@@ -4123,9 +4172,25 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#27272A]">
-                      {filteredInvoices.map((inv) => (
-                        <tr key={inv.id} className="hover:bg-zinc-900/50">
-                          <td className="px-4 py-3.5 font-mono text-xs font-bold text-yellow-400">{inv.number}</td>
+                      {filteredInvoices.map((inv) => {
+                        const isTestVoucher = /^PRU-/i.test(inv.number);
+                        const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
+                        const invSeq = getSeriesSeq(inv.number, series);
+                        const isLatestInSeries = !isTestVoucher && invSeq > 0 && invSeq === latestSeriesSeq;
+                        const isOwnerUser = ['owner', 'admin', 'dueño'].includes(String(currentUser.role || '').toLowerCase());
+                        const canDelete = isOwnerUser && (isTestVoucher || isLatestInSeries);
+                        return (
+                        <tr key={inv.id} className={`hover:bg-zinc-900/50 ${inv.status === 'Anulada' ? 'opacity-60' : ''}`}>
+                          <td className="px-4 py-3.5 font-mono text-xs font-bold text-yellow-400">
+                            <div className="flex items-center gap-1.5">
+                              <span>{inv.number}</span>
+                              {isTestVoucher && (
+                                <span className="rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300">
+                                  Prueba
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-4 py-3.5">
                             <p className="font-medium text-zinc-100">{inv.clientName}</p>
                             <p className="text-xs text-zinc-500">{inv.concept}</p>
@@ -4178,19 +4243,32 @@ export default function App() {
                                 <Download className="h-3.5 w-3.5" />
                                 Voucher
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteInvoice(inv)}
-                                title="Eliminar comprobante y reajustar correlativo"
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                Eliminar
-                              </button>
+                              {inv.status !== 'Anulada' && !isTestVoucher && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleVoidInvoice(inv)}
+                                  title="Anular comprobante manteniendo el correlativo sin huecos"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                                >
+                                  Anular
+                                </button>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteInvoice(inv)}
+                                  title={isTestVoucher ? 'Eliminar comprobante de prueba' : 'Eliminar último comprobante y retroceder correlativo'}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Eliminar
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -5562,12 +5640,21 @@ export default function App() {
                   </select>
                 </div>
               </div>
+              <label className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={invoiceIsTest}
+                  onChange={(e) => setInvoiceIsTest(e.target.checked)}
+                  className="h-4 w-4 rounded accent-amber-500"
+                />
+                <span>Comprobante de prueba (serie <strong>PRU</strong> — no afecta tu correlativo ni caja real)</span>
+              </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setInvoiceModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                <button type="button" onClick={() => { setInvoiceModalOpen(false); setInvoiceIsTest(false); }} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
                   Cancelar
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
-                  Emitir Factura
+                  {invoiceIsTest ? 'Emitir Prueba (PRU)' : 'Emitir Comprobante'}
                 </button>
               </div>
             </form>
