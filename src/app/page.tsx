@@ -1440,12 +1440,6 @@ export default function App() {
     }
     setServiceModalOpen(false);
   };
-      setServices((prev) => [created, ...prev]);
-      void apiCall('/api/services', 'POST', { ...created, tenantId: activeTenantId });
-      showToast(`"${created.name}" agregado al catálogo`);
-    }
-    setServiceModalOpen(false);
-  };
 
   const handleDeleteService = (id: string) => {
     setServices((prev) => prev.filter((s) => s.id !== id));
@@ -2481,7 +2475,7 @@ export default function App() {
                     >
                       <span className="flex items-center gap-2.5 text-sm text-zinc-200">
                         <Scissors className="h-4 w-4 text-yellow-400" />
-                        Catálogo ({services.filter((s) => s.active).length} cortes)
+                        Catálogo ({services.filter((s) => s.active).length} servicios)
                       </span>
                       <ChevronRight className="h-4 w-4 text-zinc-500" />
                     </button>
@@ -4251,7 +4245,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">{editingServiceId ? 'Editar Corte' : 'Nuevo Corte / Servicio'}</h3>
+              <h3 className="text-base font-bold text-white">{editingServiceId ? 'Editar Servicio' : 'Nuevo Servicio'}</h3>
               <button type="button" onClick={() => setServiceModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
@@ -4365,7 +4359,7 @@ export default function App() {
                   Cancelar
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
-                  Guardar Corte
+                  Guardar Servicio
                 </button>
               </div>
             </form>

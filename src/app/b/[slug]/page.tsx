@@ -104,12 +104,6 @@ const FALLBACK_BARBER_PHOTOS = [
   'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=900&q=80',
 ];
 
-const FALLBACK_CUT_PHOTOS = [
-  'https://images.unsplash.com/photo-1622286342621-4bd786c2447c?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1593702288056-7927b442d0fa?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1517832606299-7ae9b720a186?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1605497788044-5a32c7078486?auto=format&fit=crop&w=900&q=80',
-];
 
 const FALLBACK_PRODUCT_PHOTOS = [
   'https://images.unsplash.com/photo-1626285861696-9f0bf5a49c6d?auto=format&fit=crop&w=900&q=80',
@@ -193,7 +187,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
     let active = true;
     (async () => {
       try {
-        const res = await fetch(`/api/public/${encodeURIComponent(params.slug)}`);
+        const res = await fetch(`/api/public/${encodeURIComponent(params.slug)}`, { cache: 'no-store' });
         const json = await res.json();
         if (!active) return;
         if (!res.ok) {
@@ -962,7 +956,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     </span>
                     <span className="flex-1 text-center">
                       <span className="block text-sm font-bold tracking-wide">Nuestros Servicios</span>
-                      <span className="block text-[11px] opacity-70">{services.length} cortes, barba y estilos</span>
+                      <span className="block text-[11px] opacity-70">{services.length} servicios disponibles</span>
                     </span>
                     <ChevronRight className="h-4 w-4 opacity-70" />
                   </button>
@@ -1022,7 +1016,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     </span>
                     <span className="flex-1 text-center">
                       <span className="block text-sm font-bold tracking-wide">Tarjeta de Sellos VIP</span>
-                      <span className="block text-[11px] opacity-70">Acumula sellos y gana cortes gratis</span>
+                      <span className="block text-[11px] opacity-70">Acumula sellos y gana servicios gratis</span>
                     </span>
                     <ChevronRight className="h-4 w-4 opacity-70" />
                   </a>
@@ -1274,7 +1268,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                       <p className="text-xl md:text-2xl font-black italic uppercase tracking-tight text-white">
                         {currentBarber?.name || 'Barbero disponible'}
                       </p>
-                      <p className="text-xs md:text-sm text-[#ecdcb2]">{currentBarber?.specialty || 'Especialista en cortes y barba'}</p>
+                      <p className="text-xs md:text-sm text-[#ecdcb2]">{currentBarber?.specialty || 'Especialista'}</p>
                     </div>
                     <div className="absolute bottom-5 right-4 rounded-full bg-black/50 px-3 py-1 text-xs font-bold text-[#d9aa4f] backdrop-blur-md border border-[#d9aa4f]/30">
                       ★ {currentBarber?.rating?.toFixed(1) || '4.9'}
