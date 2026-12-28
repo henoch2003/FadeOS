@@ -6,6 +6,14 @@ import { dispatchN8nEvent } from '@/lib/n8n';
 
 export const dynamic = 'force-dynamic';
 
+function extractSeriesSeq(invNumber: string, series: string): number {
+  const escaped = series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`^${escaped}-(\\d+)$`, 'i').exec(String(invNumber || '').trim());
+  if (!m) return 0;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 export async function POST(req: Request) {
   const session = getServerSession();
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
@@ -18,21 +26,23 @@ export async function POST(req: Request) {
   let tenantSlug = 'royal-cut';
   if (hasDatabase()) {
     const sql = await ensureDbReady();
-    const tRows = await sql`SELECT slug, invoice_series FROM tenants WHERE id = ${tenantId} LIMIT 1`;
+    const tRows = await sql`SELECT slug, invoice_series, invoice_seq FROM tenants WHERE id = ${tenantId} LIMIT 1`;
     if (tRows[0]?.slug) tenantSlug = tRows[0].slug;
     const series = String(tRows[0]?.invoice_series || 'B001').toUpperCase();
+    const existingRows = await sql`SELECT number FROM invoices WHERE tenant_id = ${tenantId}`;
+    let maxExisting = 0;
+    for (let i = 0; i < existingRows.length; i++) {
+      const n = extractSeriesSeq(String(existingRows[i].number || ''), series);
+      if (n > maxExisting) maxExisting = n;
+    }
     if (!number) {
-      const seqRows = await sql`
-        UPDATE tenants
-        SET invoice_seq = GREATEST(
-          COALESCE(invoice_seq, 0),
-          (SELECT COUNT(*)::int FROM invoices WHERE tenant_id = ${tenantId})
-        ) + 1
-        WHERE id = ${tenantId}
-        RETURNING invoice_seq
-      `;
-      const seq = Number(seqRows[0]?.invoice_seq || 1);
-      number = `${series}-${String(seq).padStart(4, '0')}`;
+      const nextSeq = Math.max(Number(tRows[0]?.invoice_seq || 0), maxExisting) + 1;
+      await sql`UPDATE tenants SET invoice_seq = ${nextSeq} WHERE id = ${tenantId}`;
+      number = `${series}-${String(nextSeq).padStart(4, '0')}`;
+    } else {
+      const parsed = extractSeriesSeq(number, series);
+      const nextSeq = Math.max(Number(tRows[0]?.invoice_seq || 0), maxExisting, parsed);
+      await sql`UPDATE tenants SET invoice_seq = ${nextSeq} WHERE id = ${tenantId}`;
     }
     await sql`
       INSERT INTO invoices (id, tenant_id, number, client_name, invoice_date, amount, status, payment_method, concept)
@@ -43,4 +53,43 @@ export async function POST(req: Request) {
   }
   await dispatchN8nEvent('invoice.created', tenantSlug, { id, number, clientName: body.clientName, amount: Number(body.amount) || 0, status: body.status });
   return NextResponse.json({ ok: true, id, number }, { status: 201 });
+}
+
+export async function DELETE(req: Request) {
+  const session = getServerSession();
+  if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  if (!canManageCajaSession(session)) {
+    return NextResponse.json({ error: 'No tienes permiso para eliminar comprobantes.' }, { status: 403 });
+  }
+  try {
+    const url = new URL(req.url);
+    const id = String(url.searchParams.get('id') || '').trim();
+    if (!id) return NextResponse.json({ error: 'ID de comprobante requerido.' }, { status: 400 });
+
+    const tenantId = session.tenantId;
+    let series = 'B001';
+    let maxRemainingSeq = 0;
+
+    if (hasDatabase()) {
+      const sql = await ensureDbReady();
+      const tRows = await sql`SELECT invoice_series FROM tenants WHERE id = ${tenantId} LIMIT 1`;
+      series = String(tRows[0]?.invoice_series || 'B001').toUpperCase();
+
+      await sql`DELETE FROM invoices WHERE id = ${id} AND tenant_id = ${tenantId}`;
+
+      const remaining = await sql`SELECT number FROM invoices WHERE tenant_id = ${tenantId}`;
+      for (let i = 0; i < remaining.length; i++) {
+        const n = extractSeriesSeq(String(remaining[i].number || ''), series);
+        if (n > maxRemainingSeq) maxRemainingSeq = n;
+      }
+      await sql`UPDATE tenants SET invoice_seq = ${maxRemainingSeq} WHERE id = ${tenantId}`;
+    }
+
+    const nextSeq = maxRemainingSeq + 1;
+    const nextNumber = `${series}-${String(nextSeq).padStart(4, '0')}`;
+    return NextResponse.json({ ok: true, id, invoiceSeq: maxRemainingSeq, nextNumber });
+  } catch (err) {
+    console.error('[api/invoices DELETE]', err);
+    return NextResponse.json({ error: 'Error eliminando comprobante.' }, { status: 500 });
+  }
 }

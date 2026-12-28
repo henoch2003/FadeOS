@@ -1846,10 +1846,19 @@ export default function App() {
     e.preventDefault();
     const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
     const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
-    const nextNum = `${series}-${String(invoices.length + 1).padStart(4, '0')}`;
+    let maxSeq = 0;
+    invoices.forEach((inv) => {
+      const m = new RegExp(`^${series.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`, 'i').exec(inv.number.trim());
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxSeq) maxSeq = n;
+      }
+    });
+    const nextNum = `${series}-${String(maxSeq + 1).padStart(4, '0')}`;
     const todayLima = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+    const tempId = `inv-${Date.now()}`;
     const created: Invoice = {
-      id: `inv-${Date.now()}`,
+      id: tempId,
       number: nextNum,
       clientName: invoiceForm.clientName.trim() || 'Cliente General',
       date: todayLima,
@@ -1859,12 +1868,39 @@ export default function App() {
       concept: invoiceForm.concept.trim() || 'Servicios de Barbería',
     };
     setInvoices((prev) => [created, ...prev]);
-    void apiCall('/api/invoices', 'POST', { ...created, tenantId: activeTenantId });
+    void apiCall('/api/invoices', 'POST', { ...created, number: '', tenantId: activeTenantId }).then((res) => {
+      const r = res as { id?: string; number?: string } | null;
+      if (r?.id) {
+        setInvoices((prev) =>
+          prev.map((x) => (x.id === tempId ? { ...x, id: r.id as string, number: r.number || x.number } : x))
+        );
+      }
+    });
     setInvoiceModalOpen(false);
     setInvoiceItems([]);
     setInvoiceSearch('');
     setInvoiceForm({ clientName: '', concept: '', amount: '0', paymentMethod: 'Yape', status: 'Pagada' });
-    showToast(`Factura ${nextNum} creada (${created.paymentMethod})`);
+    showToast(`Comprobante ${nextNum} creado (${created.paymentMethod})`);
+  };
+
+  const handleDeleteInvoice = async (inv: Invoice) => {
+    if (
+      !window.confirm(
+        `¿Eliminar el comprobante ${inv.number} (${inv.clientName} · ${formatPEN(inv.amount)})? El correlativo se reajustará automáticamente.`
+      )
+    ) {
+      return;
+    }
+    setInvoices((prev) => prev.filter((x) => x.id !== inv.id));
+    const res = (await apiCall(`/api/invoices?id=${encodeURIComponent(inv.id)}`, 'DELETE')) as {
+      ok?: boolean;
+      nextNumber?: string;
+    } | null;
+    if (res?.nextNumber) {
+      showToast(`Comprobante ${inv.number} eliminado · Próximo correlativo: ${res.nextNumber}`);
+    } else {
+      showToast(`Comprobante ${inv.number} eliminado`, 'info');
+    }
   };
 
   const handleCreateClient = (e: React.FormEvent) => {
@@ -4141,6 +4177,15 @@ export default function App() {
                               >
                                 <Download className="h-3.5 w-3.5" />
                                 Voucher
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteInvoice(inv)}
+                                title="Eliminar comprobante y reajustar correlativo"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Eliminar
                               </button>
                             </div>
                           </td>
