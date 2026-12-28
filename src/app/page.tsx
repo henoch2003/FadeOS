@@ -1014,14 +1014,16 @@ export default function App() {
   const [storeTab, setStoreTab] = useState<'tienda' | 'admin'>('tienda');
   const [storeCategory, setStoreCategory] = useState<'Todos' | Product['category']>('Todos');
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productForm, setProductForm] = useState<{
     name: string;
-    category: Product['category'];
+    category: string;
     price: string;
     stock: string;
     description: string;
+    tag: string;
     imageUrl: string;
-  }>({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', imageUrl: '' });
+  }>({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', tag: 'Nuevo', imageUrl: '' });
 
   // Social links state
   const [copiedBioLink, setCopiedBioLink] = useState(false);
@@ -1777,25 +1779,67 @@ export default function App() {
     showToast(`Compra completada (${formatPEN(newInv.amount)}) · Factura ${nextNum} generada`);
   };
 
-  const handleCreateProduct = (e: React.FormEvent) => {
+  const openNewProductModal = () => {
+    setEditingProductId(null);
+    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', tag: 'Nuevo', imageUrl: '' });
+    setProductModalOpen(true);
+  };
+
+  const openEditProductModal = (prod: Product) => {
+    setEditingProductId(prod.id);
+    setProductForm({
+      name: prod.name,
+      category: prod.category || 'Cabello',
+      price: String(prod.price),
+      stock: String(prod.stock),
+      description: prod.description || '',
+      tag: prod.tag || '',
+      imageUrl: prod.imageUrl || '',
+    });
+    setProductModalOpen(true);
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name.trim()) return;
-    const created: Product = {
-      id: `p-${Date.now()}`,
+    const existing = editingProductId ? products.find((x) => x.id === editingProductId) : null;
+    const saved: Product = {
+      id: existing ? existing.id : `p-${Date.now()}`,
       name: productForm.name.trim(),
-      category: productForm.category,
-      price: Math.max(1, Number(productForm.price) || 0),
+      category: productForm.category.trim() || 'General',
+      price: Math.max(0, Number(productForm.price) || 0),
       stock: Math.max(0, Math.trunc(Number(productForm.stock) || 0)),
-      description: productForm.description.trim() || 'Producto oficial de cuidado masculino.',
-      active: true,
-      tag: 'Nuevo',
+      description: productForm.description.trim(),
+      active: existing ? existing.active : true,
+      tag: productForm.tag.trim() || undefined,
       imageUrl: productForm.imageUrl.trim(),
     };
-    setProducts((prev) => [created, ...prev]);
-    void apiCall('/api/products', 'POST', { ...created, tenantId: activeTenantId });
+    if (existing) {
+      setProducts((prev) => prev.map((x) => (x.id === existing.id ? saved : x)));
+    } else {
+      setProducts((prev) => [saved, ...prev]);
+    }
+    const res = await apiCall('/api/products', 'POST', { ...saved, tenantId: activeTenantId });
     setProductModalOpen(false);
-    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', imageUrl: '' });
-    showToast(`Producto "${created.name}" publicado en tienda`);
+    setEditingProductId(null);
+    setProductForm({ name: '', category: 'Cabello', price: '45', stock: '15', description: '', tag: 'Nuevo', imageUrl: '' });
+    if (!res) {
+      showToast('No se pudo guardar el producto en el servidor', 'info');
+      return;
+    }
+    showToast(existing ? `Producto "${saved.name}" actualizado` : `Producto "${saved.name}" publicado en tienda`);
+  };
+
+  const handlePersistProductPatch = (updated: Product) => {
+    setProducts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+    void apiCall('/api/products', 'POST', { ...updated, tenantId: activeTenantId });
+  };
+
+  const handleDeleteProduct = (prod: Product) => {
+    if (!window.confirm(`¿Eliminar el producto "${prod.name}" de la tienda?`)) return;
+    setProducts((prev) => prev.filter((x) => x.id !== prod.id));
+    void apiCall(`/api/products?id=${encodeURIComponent(prod.id)}`, 'DELETE');
+    showToast('Producto eliminado', 'info');
   };
 
   const handleCreateInvoice = (e: React.FormEvent) => {
@@ -2105,7 +2149,7 @@ export default function App() {
     reservas: { title: 'Reservas', subtitle: 'Gestiona turnos, confirmaciones y agenda diaria', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     calendario: { title: 'Calendario', subtitle: 'Vista mensual interactiva de turnos agendados', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     catalogo: { title: 'Catálogo de Servicios', subtitle: 'Administra servicios, secciones, precios y fotos en tiempo real', ctaLabel: '+ Nuevo Servicio', onCta: openNewServiceModal },
-    tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos de barbería', ctaLabel: '+ Nuevo Producto', onCta: () => setProductModalOpen(true) },
+    tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos', ctaLabel: '+ Nuevo Producto', onCta: openNewProductModal },
     redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
     fidelizacion: { title: 'Fidelización & Sellador NFC', subtitle: 'Tarjeta digital de sellos, caja QR/NFC, panel de métricas y tarjetas físicas NFC' },
@@ -3389,27 +3433,47 @@ export default function App() {
                               </span>
                             )}
                           </div>
-                          <div className="my-4 flex h-24 items-center justify-center rounded-xl border border-[#27272A] bg-gradient-to-br from-zinc-900 to-[#121215]">
-                            <Package className="h-9 w-9 text-yellow-500/80" />
+                          <div className="my-4 flex h-40 items-center justify-center overflow-hidden rounded-xl border border-[#27272A] bg-gradient-to-br from-zinc-900 to-[#121215]">
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <Package className="h-9 w-9 text-yellow-500/80" />
+                            )}
                           </div>
                           <h3 className="text-base font-bold text-white">{p.name}</h3>
                           <p className="mt-1 text-xs text-zinc-400">{p.description}</p>
                         </div>
 
-                        <div className="mt-5 flex items-center justify-between border-t border-[#27272A] pt-4">
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#27272A] pt-4">
                           <div>
                             <p className="text-xl font-bold text-yellow-400">{formatPEN(p.price)}</p>
                             <p className="text-[11px] text-zinc-500">{p.stock} disponibles</p>
                           </div>
-                          <button
-                            type="button"
-                            disabled={p.stock <= 0}
-                            onClick={() => handleAddToCart(p.id)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-40 px-3.5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
-                          >
-                            <ShoppingCart className="h-3.5 w-3.5" />
-                            Agregar
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditProductModal(p)}
+                              title="Editar producto, precio, descripción o foto"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#27272A] bg-[#121215] hover:border-yellow-500/40 px-2.5 py-2 text-xs font-semibold text-zinc-200 cursor-pointer"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={p.stock <= 0}
+                              onClick={() => handleAddToCart(p.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-40 px-3.5 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                            >
+                              <ShoppingCart className="h-3.5 w-3.5" />
+                              Agregar
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -3424,20 +3488,34 @@ export default function App() {
                         <th className="px-4 py-3">Precio</th>
                         <th className="px-4 py-3">Stock</th>
                         <th className="px-4 py-3">Estado</th>
-                        <th className="px-4 py-3 text-right">Eliminar</th>
+                        <th className="px-4 py-3 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#27272A]">
                       {products.map((p) => (
                         <tr key={p.id}>
-                          <td className="px-4 py-3 font-medium text-zinc-100">{p.name}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#27272A] bg-[#121215]">
+                                {p.imageUrl ? (
+                                  <img src={p.imageUrl} alt={p.name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                                ) : (
+                                  <Package className="h-4 w-4 text-yellow-500/70" />
+                                )}
+                              </div>
+                              <div>
+                                <div className="font-medium text-zinc-100">{p.name}</div>
+                                {p.description && <div className="max-w-[240px] truncate text-[11px] text-zinc-400">{p.description}</div>}
+                              </div>
+                            </div>
+                          </td>
                           <td className="px-4 py-3 text-zinc-400">{p.category}</td>
                           <td className="px-4 py-3 font-semibold text-yellow-400">{formatPEN(p.price)}</td>
                           <td className="px-4 py-3">
                             <div className="inline-flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, stock: Math.max(0, x.stock - 1) } : x)))}
+                                onClick={() => handlePersistProductPatch({ ...p, stock: Math.max(0, p.stock - 1) })}
                                 className="h-6 w-6 rounded border border-[#27272A] bg-[#121215] text-xs hover:border-yellow-500 cursor-pointer"
                               >
                                 -
@@ -3445,7 +3523,7 @@ export default function App() {
                               <span className="w-8 text-center font-mono text-xs">{p.stock}</span>
                               <button
                                 type="button"
-                                onClick={() => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, stock: x.stock + 1 } : x)))}
+                                onClick={() => handlePersistProductPatch({ ...p, stock: p.stock + 1 })}
                                 className="h-6 w-6 rounded border border-[#27272A] bg-[#121215] text-xs hover:border-yellow-500 cursor-pointer"
                               >
                                 +
@@ -3455,20 +3533,29 @@ export default function App() {
                           <td className="px-4 py-3">
                             <ToggleSwitch
                               checked={p.active}
-                              onChange={(next) => setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, active: next } : x)))}
+                              onChange={(next) => handlePersistProductPatch({ ...p, active: next })}
                             />
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setProducts((prev) => prev.filter((x) => x.id !== p.id));
-                                showToast('Producto eliminado', 'info');
-                              }}
-                              className="rounded-lg p-1.5 text-zinc-400 hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(p)}
+                                title="Editar producto"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#27272A] bg-[#121215] hover:border-yellow-500/40 px-2.5 py-1 text-xs font-medium text-zinc-200 cursor-pointer"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(p)}
+                                title="Eliminar producto"
+                                className="rounded-lg p-1.5 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -4924,17 +5011,26 @@ export default function App() {
         />
       )}
 
-      {/* Modal: Nuevo Producto */}
+      {/* Modal: Nuevo / Editar Producto */}
       {productModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Nuevo Producto de Tienda</h3>
-              <button type="button" onClick={() => setProductModalOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+              <h3 className="text-base font-bold text-white">
+                {editingProductId ? 'Editar Producto de Tienda' : 'Nuevo Producto de Tienda'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setProductModalOpen(false);
+                  setEditingProductId(null);
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={handleCreateProduct} className="space-y-3.5">
+            <form onSubmit={handleSaveProduct} className="space-y-3.5">
               <div>
                 <label className="mb-1 block text-xs text-zinc-400">Nombre del producto</label>
                 <input
@@ -4942,28 +5038,45 @@ export default function App() {
                   required
                   value={productForm.name}
                   onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
-                  placeholder="Ej. Shampoo Anticaspa Mentol"
+                  placeholder="Ej. Gel Elegance"
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
-                  <select
+                  <input
+                    type="text"
+                    list="product-category-options"
                     value={productForm.category}
-                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value as Product['category'] })}
-                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-2.5 py-2 text-sm text-zinc-100"
-                  >
-                    <option value="Cabello">Cabello</option>
-                    <option value="Barba">Barba</option>
-                    <option value="Afeitado">Afeitado</option>
-                    <option value="Accesorios">Accesorios</option>
-                  </select>
+                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
+                    placeholder="Ej. Cabello, Barba, Skincare"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                  <datalist id="product-category-options">
+                    {Array.from(new Set(['Cabello', 'Barba', 'Afeitado', 'Accesorios', 'Skincare', 'Cuidado Personal', ...products.map((x) => x.category).filter(Boolean)])).map((cat) => (
+                      <option key={cat} value={cat} />
+                    ))}
+                  </datalist>
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Etiqueta (opcional)</label>
+                  <input
+                    type="text"
+                    value={productForm.tag}
+                    onChange={(e) => setProductForm({ ...productForm, tag: e.target.value })}
+                    placeholder="Ej. Nuevo, Oferta, Top"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">Precio (S/)</label>
                   <input
                     type="number"
+                    step="0.01"
+                    min="0"
                     required
                     value={productForm.price}
                     onChange={(e) => setProductForm({ ...productForm, price: e.target.value })}
@@ -4974,6 +5087,7 @@ export default function App() {
                   <label className="mb-1 block text-xs text-zinc-400">Stock</label>
                   <input
                     type="number"
+                    min="0"
                     required
                     value={productForm.stock}
                     onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })}
@@ -4987,6 +5101,7 @@ export default function App() {
                   rows={2}
                   value={productForm.description}
                   onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                  placeholder="Describe beneficios, tamaño o uso del producto..."
                   className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
                 />
               </div>
@@ -5014,15 +5129,36 @@ export default function App() {
                   </label>
                 </div>
                 {productForm.imageUrl && (
-                  <img src={productForm.imageUrl} alt="Vista previa" className="mt-2 h-24 w-full rounded-lg object-cover border border-[#27272A]" />
+                  <div className="relative mt-2">
+                    <img
+                      src={productForm.imageUrl}
+                      alt="Vista previa"
+                      referrerPolicy="no-referrer"
+                      className="h-32 w-full rounded-lg object-cover border border-[#27272A]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setProductForm((prev) => ({ ...prev, imageUrl: '' }))}
+                      className="absolute right-2 top-2 rounded-md bg-black/75 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-black cursor-pointer"
+                    >
+                      Quitar foto
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setProductModalOpen(false)} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductModalOpen(false);
+                    setEditingProductId(null);
+                  }}
+                  className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer"
+                >
                   Cancelar
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
-                  Publicar Producto
+                  {editingProductId ? 'Guardar Cambios' : 'Publicar Producto'}
                 </button>
               </div>
             </form>
