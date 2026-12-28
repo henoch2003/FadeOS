@@ -13,7 +13,7 @@ export function getSql() {
   return neon(url);
 }
 
-const CURRENT_SCHEMA_VERSION = 6;
+const CURRENT_SCHEMA_VERSION = 7;
 
 let initialized = false;
 let initPromise: Promise<void> | null = null;
@@ -264,6 +264,9 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE agent_configs ADD COLUMN IF NOT EXISTS lunch_enabled BOOLEAN NOT NULL DEFAULT TRUE`;
   await sql`ALTER TABLE agent_configs ADD COLUMN IF NOT EXISTS lunch_start TEXT NOT NULL DEFAULT '13:00'`;
   await sql`ALTER TABLE agent_configs ADD COLUMN IF NOT EXISTS lunch_end TEXT NOT NULL DEFAULT '14:00'`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS lunch_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS lunch_start TEXT NOT NULL DEFAULT '13:00'`;
+  await sql`ALTER TABLE loyalty_configs ADD COLUMN IF NOT EXISTS lunch_end TEXT NOT NULL DEFAULT '14:00'`;
   await sql`ALTER TABLE loyalty_events ADD COLUMN IF NOT EXISTS service_price NUMERIC NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE loyalty_nfc_cards ADD COLUMN IF NOT EXISTS barber_name TEXT NOT NULL DEFAULT ''`;

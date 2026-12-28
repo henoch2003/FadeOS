@@ -5,6 +5,7 @@ import { normalizeRewardTiers, normalizeClaimedMilestones } from '@/lib/loyaltyR
 import { normalizeModules } from '@/lib/modules';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { normalizeTheme } from '@/lib/theme';
+import { isInLunchBreak } from '@/lib/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +54,9 @@ async function getOrCreateLoyaltyConfig(sql: ReturnType<typeof import('@/lib/db'
     enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
     openHour: String(c?.open_hour || '09:00'),
     closeHour: String(c?.close_hour || '21:00'),
+    lunchEnabled: Boolean(c?.lunch_enabled ?? false),
+    lunchStart: String(c?.lunch_start || '13:00'),
+    lunchEnd: String(c?.lunch_end || '14:00'),
     cardStyle: String(c?.card_style || 'crema-verde'),
     brandColor: String(c?.brand_color || '#0F3D2E'),
     accentColor: String(c?.accent_color || '#D9AA4F'),
@@ -337,6 +341,14 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
         return NextResponse.json(
           {
             error: `Fuera de horario laboral (${cfg.openHour} – ${cfg.closeHour}, hora actual ${check.currentLima}). No se pueden registrar sellos fuera del horario de atención.`,
+          },
+          { status: 403 }
+        );
+      }
+      if (cfg.lunchEnabled && isInLunchBreak(check.currentLima, true, cfg.lunchStart, cfg.lunchEnd)) {
+        return NextResponse.json(
+          {
+            error: `Hora de refrigerio (${cfg.lunchStart} – ${cfg.lunchEnd}, hora actual ${check.currentLima}). El sellado se reanuda al terminar el refrigerio.`,
           },
           { status: 403 }
         );

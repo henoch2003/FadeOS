@@ -21,12 +21,14 @@ export default function InstallAppButton({
   accentColor = '#EAB308',
   variant = 'button',
   className = '',
+  installUrl = '',
 }: {
   appName?: string;
   logoUrl?: string;
   accentColor?: string;
   variant?: 'button' | 'sidebar' | 'pill';
   className?: string;
+  installUrl?: string;
 }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -103,6 +105,14 @@ export default function InstallAppButton({
   }
 
   async function handleClick() {
+    if (
+      installUrl &&
+      typeof window !== 'undefined' &&
+      !window.location.pathname.startsWith(installUrl)
+    ) {
+      window.location.href = installUrl;
+      return;
+    }
     const promptEvt = deferredPrompt || (typeof window !== 'undefined' ? window.__fadeosDeferredPrompt : null);
     if (promptEvt) {
       try {

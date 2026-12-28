@@ -53,6 +53,9 @@ interface LoyaltyConfig {
   enforceBusinessHours: boolean;
   openHour: string;
   closeHour: string;
+  lunchEnabled?: boolean;
+  lunchStart?: string;
+  lunchEnd?: string;
   cardStyle: string;
   brandColor: string;
   accentColor: string;
@@ -200,6 +203,9 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
     enforceBusinessHours: true,
     openHour: '09:00',
     closeHour: '21:00',
+    lunchEnabled: false,
+    lunchStart: '13:00',
+    lunchEnd: '14:00',
     cardStyle: 'crema-verde',
     brandColor: '#0F3D2E',
     accentColor: '#D9AA4F',
@@ -1731,6 +1737,39 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                           onChange={(e) => setConfig({ ...config, closeHour: e.target.value })}
                           className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-bold text-white"
                         />
+                      </div>
+                      <div className="col-span-2 mt-1 border-t border-emerald-500/20 pt-3">
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-extrabold text-amber-300">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(config.lunchEnabled)}
+                            onChange={(e) => setConfig({ ...config, lunchEnabled: e.target.checked })}
+                            className="h-4 w-4 rounded accent-amber-500"
+                          />
+                          Bloquear también en hora de refrigerio / almuerzo
+                        </label>
+                        {config.lunchEnabled && (
+                          <div className="mt-2.5 grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-bold text-zinc-400">Inicio refrigerio</label>
+                              <input
+                                type="time"
+                                value={config.lunchStart || '13:00'}
+                                onChange={(e) => setConfig({ ...config, lunchStart: e.target.value })}
+                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-bold text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-bold text-zinc-400">Fin refrigerio</label>
+                              <input
+                                type="time"
+                                value={config.lunchEnd || '14:00'}
+                                onChange={(e) => setConfig({ ...config, lunchEnd: e.target.value })}
+                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm font-bold text-white"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

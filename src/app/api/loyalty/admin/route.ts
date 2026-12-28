@@ -212,6 +212,9 @@ export async function GET() {
       enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
       openHour: String(c?.open_hour || '09:00'),
       closeHour: String(c?.close_hour || '21:00'),
+      lunchEnabled: Boolean(c?.lunch_enabled ?? false),
+      lunchStart: String(c?.lunch_start || '13:00'),
+      lunchEnd: String(c?.lunch_end || '14:00'),
       cardStyle: String(c?.card_style || 'crema-verde'),
       brandColor: String(c?.brand_color || '#0F3D2E'),
       accentColor: String(c?.accent_color || '#D9AA4F'),
@@ -359,6 +362,9 @@ export async function PATCH(req: Request) {
   const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
   const openHour = timeRe.test(String(body?.openHour || '')) ? String(body.openHour) : '09:00';
   const closeHour = timeRe.test(String(body?.closeHour || '')) ? String(body.closeHour) : '21:00';
+  const lunchEnabled = Boolean(body?.lunchEnabled);
+  const lunchStart = timeRe.test(String(body?.lunchStart || '')) ? String(body.lunchStart) : '13:00';
+  const lunchEnd = timeRe.test(String(body?.lunchEnd || '')) ? String(body.lunchEnd) : '14:00';
   const cardStyle = body?.cardStyle === 'corporativo' ? 'corporativo' : 'crema-verde';
   const brandColor = /^#[0-9a-fA-F]{6}$/.test(String(body?.brandColor || '')) ? String(body.brandColor) : '#0F3D2E';
   const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(body?.accentColor || '')) ? String(body.accentColor) : '#D9AA4F';
@@ -368,12 +374,12 @@ export async function PATCH(req: Request) {
   await sql`
     INSERT INTO loyalty_configs (
       tenant_id, reward_title, stamps_required, rewards_json, welcome_stamps, cooldown_hours,
-      enforce_business_hours, open_hour, close_hour,
+      enforce_business_hours, open_hour, close_hour, lunch_enabled, lunch_start, lunch_end,
       card_style, brand_color, accent_color, staff_pin, updated_at
     )
     VALUES (
       ${session.tenantId}, ${rewardTitle}, ${stampsRequired}, ${rewardsJsonStr}::jsonb, ${welcomeStamps}, ${cooldownHours},
-      ${enforceBusinessHours}, ${openHour}, ${closeHour},
+      ${enforceBusinessHours}, ${openHour}, ${closeHour}, ${lunchEnabled}, ${lunchStart}, ${lunchEnd},
       ${cardStyle}, ${brandColor}, ${accentColor}, ${staffPin}, NOW()
     )
     ON CONFLICT (tenant_id) DO UPDATE SET
@@ -385,6 +391,9 @@ export async function PATCH(req: Request) {
       enforce_business_hours = EXCLUDED.enforce_business_hours,
       open_hour = EXCLUDED.open_hour,
       close_hour = EXCLUDED.close_hour,
+      lunch_enabled = EXCLUDED.lunch_enabled,
+      lunch_start = EXCLUDED.lunch_start,
+      lunch_end = EXCLUDED.lunch_end,
       card_style = EXCLUDED.card_style,
       brand_color = EXCLUDED.brand_color,
       accent_color = EXCLUDED.accent_color,

@@ -53,14 +53,14 @@ export async function GET(req: Request) {
     const icon512 = `/api/og-image/${encodedSlug}?kind=logo&size=512&v=${ver}`;
 
     const manifest = {
-      id: isAdminApp ? `/admin/${encodedSlug}` : `/b/${encodedSlug}`,
+      id: isAdminApp ? `/panel/${encodedSlug}` : `/b/${encodedSlug}`,
       name,
       short_name: name.slice(0, 12),
       description: isAdminApp
         ? `Sistema de gestión de ${name}`
         : tenant?.seoDescription || `Reserva tu turno online, explora los servicios y tienda de ${name}.`,
-      start_url: isAdminApp ? '/?source=pwa' : `/b/${encodedSlug}?source=pwa`,
-      scope: isAdminApp ? '/' : `/b/${encodedSlug}`,
+      start_url: isAdminApp ? `/panel/${encodedSlug}?source=pwa` : `/b/${encodedSlug}?source=pwa`,
+      scope: isAdminApp ? `/panel/${encodedSlug}` : `/b/${encodedSlug}`,
       display: 'standalone',
       orientation: 'portrait',
       background_color: bgColor,
