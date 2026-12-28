@@ -673,7 +673,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     view === 'catalogo' ? 'bg-[#d9aa4f] text-black' : 'text-zinc-300 hover:text-white'
                   }`}
                 >
-                  Cortes
+                  Servicios
                 </button>
               )}
               {mods.tienda && (
@@ -1366,7 +1366,9 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 <div className="grid gap-3 md:grid-cols-2">
                   {services.map((s, idx) => {
                     const active = s.id === (currentService?.id || '');
-                    const photo = s.imageUrl || FALLBACK_CUT_PHOTOS[idx % FALLBACK_CUT_PHOTOS.length];
+                    const hasPhoto = Boolean(s.imageUrl && s.imageUrl.trim());
+                    const hasDesc = Boolean(s.description && s.description.trim());
+                    const priceLabel = Number(s.price) > 0 ? `S/ ${s.price}` : 'A consultar';
                     return (
                       <button
                         key={s.id}
@@ -1388,15 +1390,20 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                             <p className="font-black italic uppercase text-sm text-white">{s.name}</p>
                             <p className="text-xs text-zinc-400">{s.durationMin} min · {s.category}</p>
                           </div>
-                          <span className="text-base font-black text-[#d9aa4f]">S/ {s.price}</span>
+                          <span className="text-base font-black text-[#d9aa4f] whitespace-nowrap">{priceLabel}</span>
                         </div>
-                        {active && (
+                        {active && hasPhoto && (
                           <div className="relative h-40 w-full bf-rise">
-                            <img src={photo} alt={s.name} className="h-full w-full object-cover" />
-                            <div data-keep-colors="true" className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
-                              <p className="text-xs text-zinc-200 line-clamp-2">{s.description}</p>
-                            </div>
+                            <img src={s.imageUrl} alt={s.name} className="h-full w-full object-cover" />
+                            {hasDesc && (
+                              <div data-keep-colors="true" className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
+                                <p className="text-xs text-zinc-200 line-clamp-2">{s.description}</p>
+                              </div>
+                            )}
                           </div>
+                        )}
+                        {active && !hasPhoto && hasDesc && (
+                          <div className="px-4 pb-3.5 text-xs text-zinc-300">{s.description}</div>
                         )}
                       </button>
                     );
@@ -1671,7 +1678,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
           <div className="rounded-3xl border border-[#d9aa4f]/30 bg-gradient-to-br from-[#18181B] via-[#121215] to-[#0B0B0D] p-6 md:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9aa4f]">Carta de Barbería</p>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d9aa4f]">Nuestros Servicios</p>
                 <h1 className="mt-1 text-2xl md:text-3xl font-black italic uppercase text-white">
                   Catálogo de Servicios
                 </h1>
@@ -1730,42 +1737,63 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                       )}
                       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         {secItems.map((s) => {
-                          const idx = globalIdx++;
-                          const photo = s.imageUrl || FALLBACK_CUT_PHOTOS[idx % FALLBACK_CUT_PHOTOS.length];
+                          globalIdx++;
+                          const hasPhoto = Boolean(s.imageUrl && s.imageUrl.trim());
+                          const hasDesc = Boolean(s.description && s.description.trim());
                           const priceLabel = Number(s.price) > 0 ? `S/ ${s.price}` : 'A consultar';
                           return (
                             <article
                               key={s.id}
                               className="group flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#141418] transition-all duration-300 hover:-translate-y-1 hover:border-[#d9aa4f]/50 hover:shadow-2xl hover:shadow-[#d9aa4f]/10"
                             >
-                              <div className="relative aspect-[4/3] overflow-hidden bg-zinc-900">
-                                <img
-                                  src={photo}
-                                  alt={s.name}
-                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 to-transparent" />
-                                <div className="absolute left-3 top-3 flex gap-1.5">
-                                  {s.popular && (
-                                    <span className="rounded-full bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] px-3 py-1 text-[11px] font-extrabold text-black">
-                                      ★ Más pedido
+                              {hasPhoto ? (
+                                <div className="relative aspect-[4/3] overflow-hidden bg-zinc-900">
+                                  <img
+                                    src={s.imageUrl}
+                                    alt={s.name}
+                                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                  />
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 to-transparent" />
+                                  <div className="absolute left-3 top-3 flex gap-1.5">
+                                    {s.popular && (
+                                      <span className="rounded-full bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] px-3 py-1 text-[11px] font-extrabold text-black">
+                                        ★ Más pedido
+                                      </span>
+                                    )}
+                                    <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 backdrop-blur">
+                                      {s.category}
                                     </span>
-                                  )}
-                                  <span className="rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 backdrop-blur">
-                                    {s.category}
+                                  </div>
+                                  <span data-keep-colors="true" className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
+                                    <Clock className="h-3 w-3 text-[#d9aa4f]" /> {s.durationMin} min
                                   </span>
                                 </div>
-                                <span data-keep-colors="true" className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-[#ecdcb2]">
-                                  <Clock className="h-3 w-3 text-[#d9aa4f]" /> {s.durationMin} min
-                                </span>
-                              </div>
+                              ) : (
+                                <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[0.03] px-5 py-3">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {s.popular && (
+                                      <span className="rounded-full bg-gradient-to-r from-[#d9aa4f] to-[#f3d48b] px-2.5 py-0.5 text-[10px] font-extrabold text-black">
+                                        ★ Más pedido
+                                      </span>
+                                    )}
+                                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                                      {s.category}
+                                    </span>
+                                  </div>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#d9aa4f]">
+                                    <Clock className="h-3 w-3" /> {s.durationMin} min
+                                  </span>
+                                </div>
+                              )}
 
                               <div className="flex flex-1 flex-col p-5">
                                 <div className="flex items-start justify-between gap-2">
                                   <h3 className="text-base font-extrabold text-white">{s.name}</h3>
                                   <span className="text-lg font-black text-[#d9aa4f] whitespace-nowrap">{priceLabel}</span>
                                 </div>
-                                <p className="mt-2 flex-1 text-xs leading-relaxed text-zinc-400">{s.description}</p>
+                                {hasDesc && (
+                                  <p className="mt-2 flex-1 text-xs leading-relaxed text-zinc-400">{s.description}</p>
+                                )}
 
                                 {mods.reservas && (
                                   <button

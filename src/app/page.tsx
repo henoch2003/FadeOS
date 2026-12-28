@@ -1397,38 +1397,49 @@ export default function App() {
 
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
-    const priceNum = Math.max(1, Number(serviceForm.price) || 0);
+    const priceNum = Math.max(0, Number(serviceForm.price) || 0);
     const durNum = Math.max(5, Number(serviceForm.durationMin) || 30);
     if (!serviceForm.name.trim()) return;
 
+    const cleanDesc = serviceForm.description.trim();
+    const cleanImg = serviceForm.imageUrl.trim();
+    const cleanCat = serviceForm.category.trim() || 'Servicios';
+
     if (editingServiceId) {
-      setServices((prev) =>
-        prev.map((s) =>
-          s.id === editingServiceId
-            ? {
-                ...s,
-                name: serviceForm.name.trim(),
-                category: serviceForm.category,
-                price: priceNum,
-                durationMin: durNum,
-                description: serviceForm.description.trim() || s.description,
-                imageUrl: serviceForm.imageUrl.trim(),
-              }
-            : s
-        )
-      );
-      showToast('Corte actualizado en catálogo y Agente IA');
+      const existing = services.find((s) => s.id === editingServiceId);
+      const updated: CutService = {
+        id: editingServiceId,
+        name: serviceForm.name.trim(),
+        category: cleanCat,
+        price: priceNum,
+        durationMin: durNum,
+        description: cleanDesc,
+        active: existing ? existing.active : true,
+        popular: existing ? existing.popular : false,
+        accent: existing ? existing.accent : 'from-amber-500/20 to-yellow-600/5',
+        imageUrl: cleanImg,
+      };
+      setServices((prev) => prev.map((s) => (s.id === editingServiceId ? updated : s)));
+      void apiCall('/api/services', 'POST', { ...updated, tenantId: activeTenantId });
+      showToast('Servicio actualizado y guardado en el catálogo');
     } else {
       const created: CutService = {
         id: `srv-${Date.now()}`,
         name: serviceForm.name.trim(),
-        category: serviceForm.category,
+        category: cleanCat,
         price: priceNum,
         durationMin: durNum,
-        description: serviceForm.description.trim() || 'Servicio profesional de barbería con acabado premium.',
+        description: cleanDesc,
         active: true,
-        accent: 'from-amber-500/20 to-yellow-500/5',
+        accent: 'from-amber-500/20 to-yellow-600/5',
+        imageUrl: cleanImg,
       };
+      setServices((prev) => [created, ...prev]);
+      void apiCall('/api/services', 'POST', { ...created, tenantId: activeTenantId });
+      showToast(`"${created.name}" agregado al catálogo`);
+    }
+    setServiceModalOpen(false);
+  };
       setServices((prev) => [created, ...prev]);
       void apiCall('/api/services', 'POST', { ...created, tenantId: activeTenantId });
       showToast(`"${created.name}" agregado al catálogo`);
@@ -1805,7 +1816,7 @@ export default function App() {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, enabled: true },
     { id: 'reservas', label: 'Reservas', icon: CalendarDays, badge: String(bookings.filter((b) => b.status === 'Pendiente').length || ''), enabled: tenantModules.reservas },
     { id: 'calendario', label: 'Calendario', icon: Calendar, enabled: tenantModules.reservas },
-    { id: 'catalogo', label: 'Catálogo de Cortes', icon: Scissors, enabled: tenantModules.catalogo },
+    { id: 'catalogo', label: 'Catálogo de Servicios', icon: Scissors, enabled: tenantModules.catalogo },
     { id: 'tienda', label: 'Tienda Online', icon: ShoppingBag, badge: cartDetails.count > 0 ? String(cartDetails.count) : '', enabled: tenantModules.tienda },
     { id: 'redes', label: 'Redes Sociales', icon: Share2, enabled: tenantModules.perfilComercial },
     { id: 'diseno', label: 'Perfil y Diseño', icon: Palette, enabled: true },
@@ -1827,7 +1838,7 @@ export default function App() {
     dashboard: { title: 'Dashboard', subtitle: `Resumen operativo de ${activeTenant.name}`, ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     reservas: { title: 'Reservas', subtitle: 'Gestiona turnos, confirmaciones y agenda diaria', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
     calendario: { title: 'Calendario', subtitle: 'Vista mensual interactiva de turnos agendados', ctaLabel: '+ Nueva Reserva', onCta: () => setBookingModalOpen(true) },
-    catalogo: { title: 'Catálogo de Cortes', subtitle: 'Administra servicios, precios y duración en tiempo real', ctaLabel: '+ Nuevo Corte', onCta: openNewServiceModal },
+    catalogo: { title: 'Catálogo de Servicios', subtitle: 'Administra servicios, secciones, precios y fotos en tiempo real', ctaLabel: '+ Nuevo Servicio', onCta: openNewServiceModal },
     tienda: { title: 'Tienda Online', subtitle: 'Catálogo administrable y venta de productos de barbería', ctaLabel: '+ Nuevo Producto', onCta: () => setProductModalOpen(true) },
     redes: { title: 'Redes Sociales', subtitle: 'Conecta tus redes y comparte tu enlace oficial de barbería', ctaLabel: '+ Nuevo Enlace', onCta: () => setNewSocialModal(true) },
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
@@ -4323,7 +4334,7 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Foto del corte (subir imagen o pegar URL)</label>
+                <label className="mb-1 block text-xs text-zinc-400">Foto del servicio (subir imagen o pegar URL)</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
