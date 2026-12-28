@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
+import { normalizeRewardTiers, normalizeClaimedMilestones, getAvailableRewards } from '@/lib/loyaltyRewards';
 import { getServerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -99,10 +100,16 @@ export async function GET(req: Request) {
     LIMIT 15
   `;
 
+  const rewards = normalizeRewardTiers(cfg?.rewards_json, stampsRequired, String(cfg?.reward_title || '1 Corte Clásico Gratis'));
+  const claimedMilestones = normalizeClaimedMilestones(m.claimed_milestones_json);
+  const availableRewards = getAvailableRewards(rewards, Number(m.stamps_current), claimedMilestones);
+
   return NextResponse.json({
     ok: true,
     stampsRequired,
     rewardTitle: String(cfg?.reward_title || '1 Corte Clásico Gratis'),
+    rewards,
+    availableRewards,
     cooldownMinutesLeft,
     member: {
       id: m.id,
@@ -114,6 +121,7 @@ export async function GET(req: Request) {
       stampsLifetime: Number(m.stamps_lifetime),
       visitsCount: Number(m.visits_count),
       redemptionsCount: Number(m.redemptions_count),
+      claimedMilestones,
       lastVisitAt: m.last_visit_at,
     },
     events: events.map((e) => ({
@@ -314,16 +322,41 @@ export async function POST(req: Request) {
   }
 
   if (action === 'redeem') {
-    if (Number(member.stamps_current) < stampsRequired) {
+    const rewards = normalizeRewardTiers(cfg?.rewards_json, stampsRequired, String(cfg?.reward_title || '1 Corte Clásico Gratis'));
+    const claimed = normalizeClaimedMilestones(member.claimed_milestones_json);
+    const currentStamps = Number(member.stamps_current);
+    const finalTier = rewards[rewards.length - 1];
+    const requestedMilestone = Math.trunc(Number(body?.milestoneStamps) || 0);
+
+    let targetTier = requestedMilestone
+      ? rewards.find((r) => r.stamps === requestedMilestone) || null
+      : getAvailableRewards(rewards, currentStamps, claimed)[0] || finalTier;
+
+    if (!targetTier) {
+      return NextResponse.json({ error: 'Premio no encontrado en la configuración.' }, { status: 400 });
+    }
+    if (currentStamps < targetTier.stamps) {
       return NextResponse.json(
-        { error: `Aún le faltan ${stampsRequired - Number(member.stamps_current)} sellos para canjear.` },
+        { error: `Aún le faltan ${targetTier.stamps - currentStamps} sellos para canjear "${targetTier.title}".` },
         { status: 400 }
       );
     }
+    if (claimed.indexOf(targetTier.stamps) !== -1) {
+      return NextResponse.json(
+        { error: `El premio del sello ${targetTier.stamps} ("${targetTier.title}") ya fue canjeado en este ciclo.` },
+        { status: 400 }
+      );
+    }
+
+    const isFinalReward = targetTier.stamps >= finalTier.stamps;
+    const nextStamps = isFinalReward ? 0 : currentStamps;
+    const nextClaimed = isFinalReward ? [] : [...claimed, targetTier.stamps].sort((a, b) => a - b);
+
     await sql`
       UPDATE loyalty_members
       SET
-        stamps_current = 0,
+        stamps_current = ${nextStamps},
+        claimed_milestones_json = ${JSON.stringify(nextClaimed)}::jsonb,
         redemptions_count = redemptions_count + 1,
         last_visit_at = NOW()
       WHERE id = ${memberId} AND tenant_id = ${session.tenantId}
@@ -331,22 +364,30 @@ export async function POST(req: Request) {
     await sql`
       INSERT INTO loyalty_events (
         id, tenant_id, member_id, event_type, stamps_delta, source,
-        staff_user_id, staff_name, barber_id, barber_name
+        staff_user_id, staff_name, barber_id, barber_name, service_name
       )
       VALUES (
         ${`le-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`},
         ${session.tenantId},
         ${memberId},
         'redeem',
-        ${-stampsRequired},
+        ${isFinalReward ? -finalTier.stamps : 0},
         ${source},
         ${session.userId},
         ${session.name},
         ${barberId},
-        ${barberName}
+        ${barberName},
+        ${`Premio Sello ${targetTier.stamps}: ${targetTier.title}`}
       )
     `;
-    return NextResponse.json({ ok: true, stampsCurrent: 0, redeemed: true });
+    return NextResponse.json({
+      ok: true,
+      stampsCurrent: nextStamps,
+      claimedMilestones: nextClaimed,
+      redeemed: true,
+      redeemedTitle: targetTier.title,
+      isFinalReward,
+    });
   }
 
   return NextResponse.json({ error: 'Acción no válida.' }, { status: 400 });

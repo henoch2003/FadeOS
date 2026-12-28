@@ -1,5 +1,6 @@
 'use client';
 import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
+import { normalizeRewardTiers, getAvailableRewards, getNextReward, type LoyaltyRewardTier } from '@/lib/loyaltyRewards';
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
@@ -30,6 +31,7 @@ interface LoyaltyTenant {
 interface LoyaltyConfig {
   rewardTitle: string;
   stampsRequired: number;
+  rewards?: LoyaltyRewardTier[];
   welcomeStamps: number;
   cooldownHours: number;
   cardStyle: string;
@@ -47,6 +49,7 @@ interface LoyaltyMember {
   stampsLifetime: number;
   visitsCount: number;
   redemptionsCount: number;
+  claimedMilestones?: number[];
   lastVisitAt: string;
   createdAt: string;
 }
@@ -660,63 +663,136 @@ export default function PublicLoyaltyPage({ params }: { params: { slug: string }
                 </div>
               </div>
 
-              {/* Status Banner */}
-              <div className="px-5 pb-4">
-                <div
-                  className="rounded-2xl px-4 py-3 text-center text-sm font-extrabold"
-                  style={{
-                    backgroundColor: rewardReady ? accent : 'rgba(255,255,255,0.1)',
-                    color: rewardReady ? '#0F241B' : '#FAF6EE',
-                  }}
-                >
-                  {rewardReady ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <Gift className="h-5 w-5" /> ¡PREMIO LISTO! Muestra tu QR en caja
-                    </span>
-                  ) : (
-                    <span>
-                      Te faltan <strong style={{ color: accent }}>{remaining}</strong>{' '}
-                      {remaining === 1 ? 'sello' : 'sellos'} para: <strong>{config.rewardTitle}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
+              {/* Status Banner & Multi-Tier Rewards */}
+              {(() => {
+                const tiers = normalizeRewardTiers(config.rewards, config.stampsRequired, config.rewardTitle);
+                const claimed = member.claimedMilestones || [];
+                const readyList = getAvailableRewards(tiers, member.stampsCurrent, claimed);
+                const nextTier = getNextReward(tiers, member.stampsCurrent, claimed);
+                const hasAnyReady = readyList.length > 0;
+                const nextRem = nextTier ? Math.max(0, nextTier.stamps - member.stampsCurrent) : 0;
+                const milestoneMap: Record<number, LoyaltyRewardTier> = {};
+                for (let i = 0; i < tiers.length; i++) milestoneMap[tiers[i].stamps] = tiers[i];
+                const gridCols = config.stampsRequired > 10 ? 'grid-cols-6' : 'grid-cols-5';
 
-              {/* Animated Stamp Grid */}
-              <div className="bg-black/15 p-5">
-                <div className="grid grid-cols-5 gap-3">
-                  {Array.from({ length: config.stampsRequired }).map((_, idx) => {
-                    const filled = idx < member.stampsCurrent;
-                    const isLast = idx === config.stampsRequired - 1;
-                    return (
+                return (
+                  <>
+                    <div className="px-5 pb-4">
                       <div
-                        key={idx}
+                        className="rounded-2xl px-4 py-3 text-center text-sm font-extrabold"
                         style={{
-                          animationDelay: filled ? `${idx * 45}ms` : undefined,
-                          backgroundColor: filled ? accent : 'rgba(255,255,255,0.08)',
-                          borderColor: filled ? '#FFF8E7' : isLast ? accent : 'rgba(255,255,255,0.22)',
-                          color: filled ? '#0F241B' : 'rgba(255,255,255,0.45)',
+                          backgroundColor: hasAnyReady ? accent : 'rgba(255,255,255,0.1)',
+                          color: hasAnyReady ? '#0F241B' : '#FAF6EE',
                         }}
-                        className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl border-2 transition-all ${
-                          filled ? 'stamp-pop shadow-lg' : 'border-dashed'
-                        }`}
                       >
-                        {filled ? (
-                          <Check className="h-6 w-6 stroke-[3]" />
-                        ) : isLast ? (
-                          <Gift className="h-5 w-5" style={{ color: accent }} />
+                        {hasAnyReady ? (
+                          <span className="flex items-center justify-center gap-2">
+                            <Gift className="h-5 w-5 shrink-0" />
+                            <span>¡PREMIO LISTO! {readyList[0].title} (Sello {readyList[0].stamps}) — Muestra tu QR en caja</span>
+                          </span>
+                        ) : nextTier ? (
+                          <span>
+                            Te faltan <strong style={{ color: accent }}>{nextRem}</strong>{' '}
+                            {nextRem === 1 ? 'sello' : 'sellos'} para: <strong>{nextTier.title}</strong>
+                          </span>
                         ) : (
-                          <span className="text-xs font-extrabold">{idx + 1}</span>
+                          <span>¡Tarjeta completada! Muestra tu QR en caja</span>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-                <div className="mt-4 flex items-center justify-between text-[11px] text-[#FAF6EE]/75">
-                  <span>Visitas totales: {member.visitsCount}</span>
-                  <span>Premios canjeados: {member.redemptionsCount}</span>
-                </div>
-              </div>
+                    </div>
+
+                    {/* Animated Stamp Grid */}
+                    <div className="bg-black/15 p-5">
+                      <div className={`grid ${gridCols} gap-2.5`}>
+                        {Array.from({ length: config.stampsRequired }).map((_, idx) => {
+                          const slotNum = idx + 1;
+                          const filled = idx < member.stampsCurrent;
+                          const tierAtSlot = milestoneMap[slotNum];
+                          const isMilestone = Boolean(tierAtSlot);
+                          const isClaimed = isMilestone && claimed.indexOf(slotNum) !== -1;
+                          return (
+                            <div
+                              key={idx}
+                              title={tierAtSlot ? `Sello ${slotNum}: ${tierAtSlot.title}` : `Sello ${slotNum}`}
+                              style={{
+                                animationDelay: filled ? `${idx * 45}ms` : undefined,
+                                backgroundColor: filled ? accent : isMilestone ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.08)',
+                                borderColor: filled ? '#FFF8E7' : isMilestone ? accent : 'rgba(255,255,255,0.22)',
+                                color: filled ? '#0F241B' : 'rgba(255,255,255,0.55)',
+                              }}
+                              className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl border-2 transition-all ${
+                                filled ? 'stamp-pop shadow-lg' : 'border-dashed'
+                              }`}
+                            >
+                              {filled ? (
+                                isMilestone ? (
+                                  <Gift className="h-5 w-5 stroke-[2.5]" />
+                                ) : (
+                                  <Check className="h-5 w-5 stroke-[3]" />
+                                )
+                              ) : isMilestone ? (
+                                <Gift className="h-5 w-5" style={{ color: accent }} />
+                              ) : (
+                                <span className="text-xs font-extrabold">{slotNum}</span>
+                              )}
+                              {isMilestone && (
+                                <span
+                                  className="absolute -bottom-1.5 rounded-full px-1.5 text-[9px] font-black leading-tight"
+                                  style={{
+                                    backgroundColor: isClaimed ? '#10B981' : '#0F241B',
+                                    color: isClaimed ? '#FFFFFF' : accent,
+                                  }}
+                                >
+                                  {isClaimed ? '✓' : slotNum}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Multi-tier reward scale */}
+                      {tiers.length > 1 && (
+                        <div className="mt-5 space-y-1.5 rounded-2xl bg-black/20 p-3">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-[#FAF6EE]/70">
+                            Premios de tu tarjeta
+                          </p>
+                          {tiers.map((tier) => {
+                            const isClaimed = claimed.indexOf(tier.stamps) !== -1;
+                            const isReady = !isClaimed && member.stampsCurrent >= tier.stamps;
+                            const left = Math.max(0, tier.stamps - member.stampsCurrent);
+                            return (
+                              <div key={tier.stamps} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="flex items-center gap-1.5 font-bold text-[#FAF6EE]">
+                                  <Gift className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+                                  <span>Sello {tier.stamps}: {tier.title}</span>
+                                </span>
+                                <span
+                                  className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black"
+                                  style={
+                                    isClaimed
+                                      ? { backgroundColor: 'rgba(16,185,129,0.25)', color: '#6EE7B7' }
+                                      : isReady
+                                        ? { backgroundColor: accent, color: '#0F241B' }
+                                        : { backgroundColor: 'rgba(255,255,255,0.1)', color: 'rgba(250,246,238,0.75)' }
+                                  }
+                                >
+                                  {isClaimed ? 'Canjeado ✓' : isReady ? '¡Listo!' : `Faltan ${left}`}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex items-center justify-between text-[11px] text-[#FAF6EE]/75">
+                        <span>Visitas totales: {member.visitsCount}</span>
+                        <span>Premios canjeados: {member.redemptionsCount}</span>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Personal QR Card (No PII, only random token) */}

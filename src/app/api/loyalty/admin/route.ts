@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
+import { normalizeRewardTiers, normalizeClaimedMilestones } from '@/lib/loyaltyRewards';
 import { getServerSession, isOwnerSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -205,6 +206,7 @@ export async function GET() {
       enabled: Boolean(c?.enabled ?? true),
       rewardTitle: String(c?.reward_title || '1 Corte Clásico Gratis'),
       stampsRequired,
+      rewards: normalizeRewardTiers(c?.rewards_json, stampsRequired, String(c?.reward_title || '1 Corte Clásico Gratis')),
       welcomeStamps: Number(c?.welcome_stamps ?? 2),
       cooldownHours: Number(c?.cooldown_hours ?? 24),
       enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
@@ -269,6 +271,7 @@ export async function GET() {
         lastVisitAt: m.last_visit_at,
         createdAt: m.created_at,
         flags: {
+          claimedMilestones: normalizeClaimedMilestones(m.claimed_milestones_json),
           rewardReady: stamps >= stampsRequired,
           nearReward: remaining >= 1 && remaining <= 2,
           inactive30d: lastVisit < monthAgo,
@@ -343,9 +346,14 @@ export async function PATCH(req: Request) {
     }
     return NextResponse.json({ ok: true, stampsCurrent: next });
   }
-  const rewardTitle = String(body?.rewardTitle || '1 Corte Clásico Gratis').trim().slice(0, 100);
-  const stampsRequired = Math.max(3, Math.min(20, Math.trunc(Number(body?.stampsRequired) || 10)));
-  const welcomeStamps = Math.max(0, Math.min(stampsRequired - 1, Math.trunc(Number(body?.welcomeStamps) ?? 2)));
+  const fallbackTitle = String(body?.rewardTitle || '1 Corte Clásico Gratis').trim().slice(0, 100);
+  const fallbackStamps = Math.max(1, Math.min(30, Math.trunc(Number(body?.stampsRequired) || 10)));
+  const rewards = normalizeRewardTiers(body?.rewards, fallbackStamps, fallbackTitle);
+  const finalTier = rewards[rewards.length - 1];
+  const rewardTitle = finalTier.title;
+  const stampsRequired = Math.max(1, Math.min(30, finalTier.stamps));
+  const rewardsJsonStr = JSON.stringify(rewards);
+  const welcomeStamps = Math.max(0, Math.min(Math.max(0, stampsRequired - 1), Math.trunc(Number(body?.welcomeStamps) ?? 2)));
   const cooldownHours = Math.max(0, Math.min(720, Math.trunc(Number(body?.cooldownHours) ?? 24)));
   const enforceBusinessHours = body?.enforceBusinessHours !== false;
   const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -359,18 +367,19 @@ export async function PATCH(req: Request) {
   const sql = await ensureDbReady();
   await sql`
     INSERT INTO loyalty_configs (
-      tenant_id, reward_title, stamps_required, welcome_stamps, cooldown_hours,
+      tenant_id, reward_title, stamps_required, rewards_json, welcome_stamps, cooldown_hours,
       enforce_business_hours, open_hour, close_hour,
       card_style, brand_color, accent_color, staff_pin, updated_at
     )
     VALUES (
-      ${session.tenantId}, ${rewardTitle}, ${stampsRequired}, ${welcomeStamps}, ${cooldownHours},
+      ${session.tenantId}, ${rewardTitle}, ${stampsRequired}, ${rewardsJsonStr}::jsonb, ${welcomeStamps}, ${cooldownHours},
       ${enforceBusinessHours}, ${openHour}, ${closeHour},
       ${cardStyle}, ${brandColor}, ${accentColor}, ${staffPin}, NOW()
     )
     ON CONFLICT (tenant_id) DO UPDATE SET
       reward_title = EXCLUDED.reward_title,
       stamps_required = EXCLUDED.stamps_required,
+      rewards_json = EXCLUDED.rewards_json,
       welcome_stamps = EXCLUDED.welcome_stamps,
       cooldown_hours = EXCLUDED.cooldown_hours,
       enforce_business_hours = EXCLUDED.enforce_business_hours,

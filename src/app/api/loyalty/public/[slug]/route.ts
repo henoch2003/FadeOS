@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ensureDbReady, hasDatabase } from '@/lib/db';
+import { normalizeRewardTiers, normalizeClaimedMilestones } from '@/lib/loyaltyRewards';
 import { normalizeModules } from '@/lib/modules';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { normalizeTheme } from '@/lib/theme';
@@ -46,6 +47,7 @@ async function getOrCreateLoyaltyConfig(sql: ReturnType<typeof import('@/lib/db'
     enabled: Boolean(c?.enabled ?? true),
     rewardTitle: String(c?.reward_title || '1 Corte Clásico Gratis'),
     stampsRequired: Number(c?.stamps_required || 10),
+    rewards: normalizeRewardTiers(c?.rewards_json, Number(c?.stamps_required || 10), String(c?.reward_title || '1 Corte Clásico Gratis')),
     welcomeStamps: Number(c?.welcome_stamps ?? 2),
     cooldownHours: Number(c?.cooldown_hours ?? 24),
     enforceBusinessHours: Boolean(c?.enforce_business_hours ?? true),
@@ -105,6 +107,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
         stampsLifetime: Number(m.stamps_lifetime),
         visitsCount: Number(m.visits_count),
         redemptionsCount: Number(m.redemptions_count),
+        claimedMilestones: normalizeClaimedMilestones(m.claimed_milestones_json),
         lastVisitAt: m.last_visit_at,
         createdAt: m.created_at,
       };
@@ -167,6 +170,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     config: {
       rewardTitle: cfg.rewardTitle,
       stampsRequired: cfg.stampsRequired,
+      rewards: cfg.rewards,
       welcomeStamps: cfg.welcomeStamps,
       cooldownHours: cfg.cooldownHours,
       cardStyle: cfg.cardStyle,

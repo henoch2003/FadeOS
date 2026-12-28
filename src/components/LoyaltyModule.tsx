@@ -32,6 +32,7 @@ import {
   UserCheck,
   ClipboardList,
 } from 'lucide-react';
+import { normalizeRewardTiers, getAvailableRewards, type LoyaltyRewardTier } from '@/lib/loyaltyRewards';
 import {
   ResponsiveContainer,
   BarChart,
@@ -46,6 +47,7 @@ interface LoyaltyConfig {
   enabled: boolean;
   rewardTitle: string;
   stampsRequired: number;
+  rewards: LoyaltyRewardTier[];
   welcomeStamps: number;
   cooldownHours: number;
   enforceBusinessHours: boolean;
@@ -143,8 +145,11 @@ interface SuspiciousAlert {
 interface CajaMemberResult {
   stampsRequired: number;
   rewardTitle: string;
+  rewards?: LoyaltyRewardTier[];
+  availableRewards?: LoyaltyRewardTier[];
   cooldownMinutesLeft: number;
   member: {
+    claimedMilestones?: number[];
     id: string;
     qrToken: string;
     name: string;
@@ -189,6 +194,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
     enabled: true,
     rewardTitle: '1 Corte Clásico Gratis',
     stampsRequired: 10,
+    rewards: [{ stamps: 10, title: '1 Corte Clásico Gratis' }],
     welcomeStamps: 2,
     cooldownHours: 24,
     enforceBusinessHours: true,
@@ -253,7 +259,10 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
         onToast(data.error || 'No se pudo cargar fidelización', 'info');
         return;
       }
-      if (data.config) setConfig(data.config);
+      if (data.config) {
+        const norm = normalizeRewardTiers(data.config.rewards, data.config.stampsRequired, data.config.rewardTitle);
+        setConfig({ ...data.config, rewards: norm, stampsRequired: norm[norm.length - 1].stamps, rewardTitle: norm[norm.length - 1].title });
+      }
       if (data.kpis) setKpis(data.kpis);
       if (Array.isArray(data.weeklyChart)) setWeeklyChart(data.weeklyChart);
       if (Array.isArray(data.members)) setMembers(data.members);
@@ -381,7 +390,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
     }
   }
 
-  async function handleCajaAction(action: 'stamp' | 'redeem', amount?: 1 | 2) {
+  async function handleCajaAction(action: 'stamp' | 'redeem', amount?: 1 | 2, milestoneStamps?: number) {
     if (!cajaResult) return;
     setCajaBusy(true);
     setCajaError('');
@@ -393,6 +402,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
           memberId: cajaResult.member.id,
           action,
           amount,
+          milestoneStamps,
           source: cajaSource,
           barberId: cajaBarberId,
         }),
@@ -404,7 +414,9 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
       }
       onToast(
         action === 'redeem'
-          ? `¡Premio canjeado para ${cajaResult.member.name}! Tarjeta reiniciada.`
+          ? data.isFinalReward
+            ? `¡Premio "${data.redeemedTitle || ''}" canjeado para ${cajaResult.member.name}! Tarjeta reiniciada.`
+            : `¡Premio "${data.redeemedTitle || ''}" canjeado para ${cajaResult.member.name}! Sus sellos siguen avanzando.`
           : `+${amount} sello${amount === 2 ? 's' : ''} sumado a ${cajaResult.member.name}`
       );
       await lookupMember(cajaResult.member.qrToken, cajaSource);
@@ -952,13 +964,38 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                     <Award className="h-5 w-5" /> Sello Doble (+2)
                   </button>
 
-                  <button
-                    disabled={cajaBusy || cajaResult.member.stampsCurrent < cajaResult.stampsRequired}
-                    onClick={() => handleCajaAction('redeem')}
-                    className="flex min-h-[64px] items-center justify-center gap-2.5 rounded-2xl border-2 border-amber-400 bg-amber-500/15 px-5 text-base font-black text-amber-300 transition-transform hover:bg-amber-500 hover:text-black active:scale-[0.98] disabled:opacity-35"
-                  >
-                    <Gift className="h-5 w-5" /> Canjear: {cajaResult.rewardTitle}
-                  </button>
+                  {(() => {
+                    const tiers = normalizeRewardTiers(cajaResult.rewards, cajaResult.stampsRequired, cajaResult.rewardTitle);
+                    const claimed = cajaResult.member.claimedMilestones || [];
+                    const ready = getAvailableRewards(tiers, cajaResult.member.stampsCurrent, claimed);
+                    if (ready.length > 0) {
+                      return (
+                        <div className="flex flex-col gap-2">
+                          {ready.map((tier) => (
+                            <button
+                              key={tier.stamps}
+                              disabled={cajaBusy}
+                              onClick={() => handleCajaAction('redeem', undefined, tier.stamps)}
+                              className="flex min-h-[60px] items-center justify-center gap-2.5 rounded-2xl border-2 border-amber-400 bg-amber-500/20 px-4 text-sm font-black text-amber-200 transition-transform hover:bg-amber-500 hover:text-black active:scale-[0.98] disabled:opacity-35"
+                            >
+                              <Gift className="h-5 w-5 shrink-0" />
+                              <span>Canjear (Sello {tier.stamps}): {tier.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    }
+                    const nextTier = tiers.find((t) => claimed.indexOf(t.stamps) === -1) || tiers[tiers.length - 1];
+                    return (
+                      <button
+                        disabled
+                        className="flex min-h-[64px] items-center justify-center gap-2.5 rounded-2xl border-2 border-amber-400/40 bg-amber-500/10 px-5 text-sm font-black text-amber-300 opacity-45"
+                      >
+                        <Gift className="h-5 w-5 shrink-0" />
+                        <span>Próximo (Sello {nextTier.stamps}): {nextTier.title}</span>
+                      </button>
+                    );
+                  })()}
 
                   <button
                     onClick={() => {
@@ -1502,26 +1539,138 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
               </h3>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-bold text-zinc-400">Premio al completar la tarjeta</label>
-                  <input
-                    type="text"
-                    value={config.rewardTitle}
-                    onChange={(e) => setConfig({ ...config, rewardTitle: e.target.value })}
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm font-semibold text-white outline-none focus:border-yellow-500"
-                  />
-                </div>
+                <div className="sm:col-span-2 space-y-3 rounded-xl border border-yellow-500/25 bg-zinc-950/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-yellow-400">
+                        Premios configurables ({(config.rewards || []).length})
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        Configura 1, 2, 3 o hasta 6 premios. Los premios intermedios se canjean sin reiniciar sellos; el último reinicia la tarjeta.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={(config.rewards || []).length >= 6}
+                      onClick={() => {
+                        const list = config.rewards && config.rewards.length ? [...config.rewards] : [{ stamps: config.stampsRequired, title: config.rewardTitle }];
+                        const maxS = list.reduce((m, r) => Math.max(m, r.stamps), 0);
+                        const nextS = Math.min(30, maxS + 4);
+                        const updated = [...list, { stamps: nextS, title: 'Nuevo premio' }];
+                        const last = updated[updated.length - 1];
+                        setConfig({ ...config, rewards: updated, stampsRequired: last.stamps, rewardTitle: last.title });
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-500/15 px-3 py-1.5 text-xs font-bold text-yellow-300 hover:bg-yellow-500/25 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Agregar premio
+                    </button>
+                  </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-zinc-400">Número de sellos para el premio</label>
-                  <input
-                    type="number"
-                    min={3}
-                    max={20}
-                    value={config.stampsRequired}
-                    onChange={(e) => setConfig({ ...config, stampsRequired: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm font-semibold text-white"
-                  />
+                  {/* Quick presets */}
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const r = [{ stamps: 6, title: '1 Corte Gratis' }];
+                        setConfig({ ...config, rewards: r, stampsRequired: 6, rewardTitle: r[0].title });
+                      }}
+                      className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-yellow-500/50 cursor-pointer"
+                    >
+                      1 premio (Sello 6)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const r = [
+                          { stamps: 6, title: '50% de descuento' },
+                          { stamps: 12, title: '1 Corte Gratis' },
+                        ];
+                        setConfig({ ...config, rewards: r, stampsRequired: 12, rewardTitle: r[1].title });
+                      }}
+                      className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-2.5 py-1 text-[11px] font-bold text-yellow-300 hover:bg-yellow-500/20 cursor-pointer"
+                    >
+                      2 premios (6: 50% · 12: Gratis)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const r = [
+                          { stamps: 4, title: 'Bebida o mascarilla gratis' },
+                          { stamps: 8, title: '50% de descuento' },
+                          { stamps: 12, title: '1 Servicio Gratis' },
+                        ];
+                        setConfig({ ...config, rewards: r, stampsRequired: 12, rewardTitle: r[2].title });
+                      }}
+                      className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-zinc-300 hover:border-yellow-500/50 cursor-pointer"
+                    >
+                      3 premios (4 · 8 · 12)
+                    </button>
+                  </div>
+
+                  {/* Editable rows */}
+                  <div className="space-y-2">
+                    {(config.rewards && config.rewards.length ? config.rewards : [{ stamps: config.stampsRequired, title: config.rewardTitle }]).map((tier, idx, arr) => {
+                      const isFinal = idx === arr.length - 1;
+                      return (
+                        <div key={idx} className="grid grid-cols-12 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5">
+                          <div className="col-span-3 sm:col-span-2">
+                            <label className="mb-0.5 block text-[10px] font-bold text-zinc-400">Sello #</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={30}
+                              value={tier.stamps}
+                              onChange={(e) => {
+                                const val = Math.max(1, Math.min(30, Math.trunc(Number(e.target.value) || 1)));
+                                const next = arr.map((it, i) => (i === idx ? { ...it, stamps: val } : it));
+                                const maxS = next.reduce((m, r) => Math.max(m, r.stamps), 1);
+                                const last = next.reduce((a, b) => (b.stamps >= a.stamps ? b : a), next[0]);
+                                setConfig({ ...config, rewards: next, stampsRequired: maxS, rewardTitle: last.title });
+                              }}
+                              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-bold text-yellow-400"
+                            />
+                          </div>
+                          <div className="col-span-7 sm:col-span-8">
+                            <label className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-zinc-400">
+                              <span>Premio {idx + 1}</span>
+                              {isFinal && (
+                                <span className="rounded bg-yellow-500/20 px-1.5 py-0.5 text-[9px] text-yellow-300">
+                                  Premio final (reinicia tarjeta)
+                                </span>
+                              )}
+                            </label>
+                            <input
+                              type="text"
+                              value={tier.title}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const next = arr.map((it, i) => (i === idx ? { ...it, title: val } : it));
+                                const last = next.reduce((a, b) => (b.stamps >= a.stamps ? b : a), next[0]);
+                                setConfig({ ...config, rewards: next, rewardTitle: last.title });
+                              }}
+                              placeholder="Ej. 50% de descuento o 1 Corte Gratis"
+                              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-white outline-none focus:border-yellow-500"
+                            />
+                          </div>
+                          <div className="col-span-2 flex justify-end pt-4">
+                            <button
+                              type="button"
+                              disabled={arr.length <= 1}
+                              onClick={() => {
+                                const next = arr.filter((_, i) => i !== idx);
+                                const last = next.reduce((a, b) => (b.stamps >= a.stamps ? b : a), next[0]);
+                                setConfig({ ...config, rewards: next, stampsRequired: last.stamps, rewardTitle: last.title });
+                              }}
+                              className="rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400 disabled:opacity-30 cursor-pointer"
+                              title="Quitar premio"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>
@@ -1661,7 +1810,7 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
                 style={{ backgroundColor: config.brandColor, color: '#FAF6EE' }}
               >
                 <Gift className="h-3.5 w-3.5" style={{ color: config.accentColor }} />
-                {config.stampsRequired} sellos = {config.rewardTitle}
+                {(config.rewards && config.rewards.length > 1) ? config.rewards.map((r) => `${r.stamps}: ${r.title}`).join(' · ') : `${config.stampsRequired} sellos = ${config.rewardTitle}`}
               </div>
 
               <div className="my-5 flex justify-center">

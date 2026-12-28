@@ -30,6 +30,7 @@ import type { TenantModules } from '@/lib/modules';
 import { DEFAULT_THEME, PANEL_PALETTES, hexToRgba, type TenantTheme } from '@/lib/theme';
 import InstallAppButton from '@/components/InstallAppButton';
 import { renderSocialBrandIcon } from '@/lib/socialIcons';
+import { buildTimeSlots } from '@/lib/schedule';
 
 interface PublicData {
   tenant: {
@@ -49,6 +50,9 @@ interface PublicData {
     address: string;
     open_time: string;
     close_time: string;
+    lunch_enabled?: boolean;
+    lunch_start?: string;
+    lunch_end?: string;
     description: string;
   } | null;
   services: Array<{
@@ -152,6 +156,18 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   const [swapKey, setSwapKey] = useState(0);
   const [selectedServiceId, setSelectedServiceId] = useState('');
   const days = useMemo(() => getNext14Days(), []);
+  const availableTimeSlots = useMemo(
+    () =>
+      buildTimeSlots(
+        data?.info?.open_time || '09:00',
+        data?.info?.close_time || '20:00',
+        data?.info ? data.info.lunch_enabled !== false : true,
+        data?.info?.lunch_start || '13:00',
+        data?.info?.lunch_end || '14:00',
+        30
+      ),
+    [data?.info?.open_time, data?.info?.close_time, data?.info?.lunch_enabled, data?.info?.lunch_start, data?.info?.lunch_end]
+  );
   const [selectedDate, setSelectedDate] = useState(days[0]?.iso || '');
   const [selectedTime, setSelectedTime] = useState('');
   const [clientName, setClientName] = useState('');
@@ -1494,11 +1510,18 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 </div>
 
                 <div>
-                  <p className="mb-2 border-l-4 border-[#d9aa4f] pl-2.5 text-xs font-extrabold italic uppercase text-zinc-300">
-                    Horarios disponibles
-                  </p>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="border-l-4 border-[#d9aa4f] pl-2.5 text-xs font-extrabold italic uppercase text-zinc-300">
+                      Horarios disponibles
+                    </p>
+                    {info?.lunch_enabled !== false && (
+                      <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-400">
+                        Almuerzo: {info?.lunch_start || '13:00'} – {info?.lunch_end || '14:00'}
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                    {TIME_SLOTS.map((t) => {
+                    {availableTimeSlots.map((t) => {
                       const busy = takenSet.has(`${selectedDate}|${t}`);
                       const on = selectedTime === t;
                       return (

@@ -222,6 +222,9 @@ interface AgentConfig {
   address: string;
   openTime: string;
   closeTime: string;
+  lunchEnabled?: boolean;
+  lunchStart?: string;
+  lunchEnd?: string;
   tone: AgentTone;
   welcomeMessage: string;
   capabilities: {
@@ -448,6 +451,9 @@ const INITIAL_AGENT: AgentConfig = {
   address: 'Av. José Larco 740, Miraflores, Lima',
   openTime: '09:00',
   closeTime: '20:00',
+  lunchEnabled: true,
+  lunchStart: '13:00',
+  lunchEnd: '14:00',
   tone: 'Amigable',
   welcomeMessage: '¡Hola! Bienvenido a {{nombre_negocio}} 💈 ¿Te gustaría ver nuestros cortes y precios o agendar un turno hoy?',
   capabilities: {
@@ -3877,6 +3883,47 @@ export default function App() {
                             className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
                           />
                         </div>
+                      </div>
+                      <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-amber-300">Horario de almuerzo (bloquea reservas)</p>
+                            <p className="text-[11px] text-zinc-400">
+                              No se podrán agendar citas dentro de este rango en tu página pública.
+                            </p>
+                          </div>
+                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={agentConfig.lunchEnabled !== false}
+                              onChange={(e) => setAgentConfig({ ...agentConfig, lunchEnabled: e.target.checked })}
+                              className="h-4 w-4 accent-yellow-500"
+                            />
+                            Activo
+                          </label>
+                        </div>
+                        {agentConfig.lunchEnabled !== false && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="mb-1 block text-xs text-zinc-400">Inicio almuerzo</label>
+                              <input
+                                type="time"
+                                value={agentConfig.lunchStart || '13:00'}
+                                onChange={(e) => setAgentConfig({ ...agentConfig, lunchStart: e.target.value })}
+                                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-xs text-zinc-400">Fin almuerzo</label>
+                              <input
+                                type="time"
+                                value={agentConfig.lunchEnd || '14:00'}
+                                onChange={(e) => setAgentConfig({ ...agentConfig, lunchEnd: e.target.value })}
+                                className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100 focus:border-yellow-500 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 

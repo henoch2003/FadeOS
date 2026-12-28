@@ -5,6 +5,7 @@ import { dispatchN8nEvent } from '@/lib/n8n';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { normalizeModules } from '@/lib/modules';
 import { normalizeTheme } from '@/lib/theme';
+import { isInLunchBreak } from '@/lib/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
     sql`SELECT id, name, category, price, stock, description, tag, image_url FROM products WHERE tenant_id = ${t.id} AND active = TRUE ORDER BY created_at DESC`,
     sql`SELECT id, platform, label, handle, url FROM social_links WHERE tenant_id = ${t.id} AND active = TRUE`,
     sql`SELECT id, name, initials, specialty, rating, reviews, image_url, status FROM barbers WHERE tenant_id = ${t.id} ORDER BY name ASC`,
-    sql`SELECT address, open_time, close_time, description FROM agent_configs WHERE tenant_id = ${t.id} LIMIT 1`,
+    sql`SELECT address, open_time, close_time, lunch_enabled, lunch_start, lunch_end, description FROM agent_configs WHERE tenant_id = ${t.id} LIMIT 1`,
     sql`SELECT barber_id, booking_date, booking_time FROM bookings WHERE tenant_id = ${t.id} AND status <> 'Cancelada' ORDER BY booking_date DESC LIMIT 300`,
   ]);
 
@@ -228,6 +229,18 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   }
   if (clientPhone.length < 6) {
     return NextResponse.json({ error: 'Ingresa un número de WhatsApp válido para confirmar tu turno.' }, { status: 400 });
+  }
+
+  // Block bookings during configured lunch break
+  const scheduleRows = await sql`SELECT lunch_enabled, lunch_start, lunch_end FROM agent_configs WHERE tenant_id = ${tenantId} LIMIT 1`;
+  if (scheduleRows.length) {
+    const sc = scheduleRows[0];
+    if (isInLunchBreak(time, sc.lunch_enabled !== false, String(sc.lunch_start || '13:00'), String(sc.lunch_end || '14:00'))) {
+      return NextResponse.json(
+        { error: `Ese horario corresponde a la hora de almuerzo (${sc.lunch_start || '13:00'} – ${sc.lunch_end || '14:00'}). Elige otro horario disponible.` },
+        { status: 400 }
+      );
+    }
   }
 
   const srvRows = await sql`SELECT id, name, price FROM services WHERE id = ${serviceId} AND tenant_id = ${tenantId} LIMIT 1`;

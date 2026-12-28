@@ -17,8 +17,11 @@ export async function POST(req: Request) {
     const sql = await ensureDbReady();
     const tRows = await sql`SELECT slug FROM tenants WHERE id = ${tenantId} LIMIT 1`;
     if (tRows[0]?.slug) tenantSlug = tRows[0].slug;
+    const lunchEnabled = body.lunchEnabled !== false;
+    const lunchStart = String(body.lunchStart || '13:00');
+    const lunchEnd = String(body.lunchEnd || '14:00');
     await sql`
-      INSERT INTO agent_configs (tenant_id, business_name, description, address, open_time, close_time, tone, welcome_message, capabilities_json, updated_at)
+      INSERT INTO agent_configs (tenant_id, business_name, description, address, open_time, close_time, lunch_enabled, lunch_start, lunch_end, tone, welcome_message, capabilities_json, updated_at)
       VALUES (
         ${tenantId},
         ${String(body.businessName || 'BarberFlow')},
@@ -26,6 +29,9 @@ export async function POST(req: Request) {
         ${String(body.address || '')},
         ${String(body.openTime || '09:00')},
         ${String(body.closeTime || '20:00')},
+        ${lunchEnabled},
+        ${lunchStart},
+        ${lunchEnd},
         ${String(body.tone || 'Amigable')},
         ${String(body.welcomeMessage || '')},
         ${JSON.stringify(body.capabilities || {})}::jsonb,
@@ -37,6 +43,9 @@ export async function POST(req: Request) {
         address = EXCLUDED.address,
         open_time = EXCLUDED.open_time,
         close_time = EXCLUDED.close_time,
+        lunch_enabled = EXCLUDED.lunch_enabled,
+        lunch_start = EXCLUDED.lunch_start,
+        lunch_end = EXCLUDED.lunch_end,
         tone = EXCLUDED.tone,
         welcome_message = EXCLUDED.welcome_message,
         capabilities_json = EXCLUDED.capabilities_json,
