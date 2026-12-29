@@ -1,5 +1,7 @@
 export type ThemePresetId = 'oro-negro' | 'barber-pro' | 'barber-king' | 'mono-blanco' | 'noir-plata';
 
+export type BusinessType = 'barberia' | 'spa' | 'salon';
+
 export type PanelPaletteId =
   | 'oro-grafito'
   | 'carmesi-onix'
@@ -198,6 +200,9 @@ export interface TenantTheme {
   bgOverlay: number; // 25 - 92 %
   textColor: string;
   surfaceMode: 'dark' | 'light';
+  businessType?: BusinessType;
+  cardSubtitle?: string;
+  cardBio?: string;
 }
 
 export interface ThemePresetMeta {
@@ -322,6 +327,83 @@ export function normalizeTheme(raw: unknown): TenantTheme {
     bgOverlay,
     textColor: surfaceMode === 'light' ? '#0F172A' : '#F7F3E8',
     surfaceMode,
+    businessType:
+      obj.businessType === 'spa' || obj.businessType === 'salon' || obj.businessType === 'barberia'
+        ? obj.businessType
+        : 'barberia',
+    cardSubtitle: String(obj.cardSubtitle || '').trim().slice(0, 80),
+    cardBio: String(obj.cardBio || '').trim().slice(0, 180),
+  };
+}
+
+export interface BusinessCopy {
+  type: BusinessType;
+  label: string;
+  sidebarLabel: string;
+  staffSingular: string;
+  staffPlural: string;
+  chosenStaff: string;
+  chooseStaff: string;
+  anyStaff: string;
+  defaultSubtitle: string;
+  defaultBio: string;
+  bookSubtitle: string;
+  storeSubtitle: string;
+}
+
+export function getBusinessCopy(input?: BusinessType | TenantTheme | null): BusinessCopy {
+  const bt: BusinessType =
+    typeof input === 'string'
+      ? input
+      : input && typeof input === 'object' && (input.businessType === 'spa' || input.businessType === 'salon')
+        ? input.businessType
+        : 'barberia';
+
+  if (bt === 'spa') {
+    return {
+      type: 'spa',
+      label: 'Spa & Estética',
+      sidebarLabel: 'Mi Spa & Estética',
+      staffSingular: 'Especialista',
+      staffPlural: 'Especialistas',
+      chosenStaff: 'Especialista elegida',
+      chooseStaff: 'Elige tu especialista',
+      anyStaff: 'Cualquier especialista',
+      defaultSubtitle: 'BELLEZA · SPA · BIENESTAR',
+      defaultBio: 'Salón de belleza y spa profesional.',
+      bookSubtitle: 'Agenda tu cita fácilmente',
+      storeSubtitle: 'Tratamientos, cremas y productos',
+    };
+  }
+  if (bt === 'salon') {
+    return {
+      type: 'salon',
+      label: 'Salón de Belleza',
+      sidebarLabel: 'Mi Salón',
+      staffSingular: 'Estilista',
+      staffPlural: 'Estilistas',
+      chosenStaff: 'Estilista elegido',
+      chooseStaff: 'Elige tu estilista',
+      anyStaff: 'Cualquier estilista',
+      defaultSubtitle: 'CABELLO · ESTILO · BELLEZA',
+      defaultBio: 'Salón de belleza profesional.',
+      bookSubtitle: 'Agenda tu cita fácilmente',
+      storeSubtitle: 'Productos de cuidado y belleza',
+    };
+  }
+  return {
+    type: 'barberia',
+    label: 'Barbería',
+    sidebarLabel: 'Mi Barbería',
+    staffSingular: 'Barbero',
+    staffPlural: 'Barberos',
+    chosenStaff: 'Barbero elegido',
+    chooseStaff: 'Elige tu barbero',
+    anyStaff: 'Cualquier barbero',
+    defaultSubtitle: 'CORTE · BARBA · ESTILO',
+    defaultBio: 'Barbería profesional.',
+    bookSubtitle: 'Agenda tu corte fácilmente',
+    storeSubtitle: 'Pomadas, aceites y productos',
   };
 }
 

@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { DEFAULT_MODULES, type TenantModules } from '@/lib/modules';
 import ThemeDesigner from '@/components/ThemeDesigner';
-import { PANEL_PALETTES, type PanelPaletteId } from '@/lib/theme';
+import { PANEL_PALETTES, getBusinessCopy, type PanelPaletteId, type BusinessType } from '@/lib/theme';
 import LoyaltyModule from '@/components/LoyaltyModule';
 import BarberModal from '@/components/BarberModal';
 import BarberQueueView from '@/components/BarberQueueView';
@@ -65,6 +65,7 @@ import {
   FileSpreadsheet,
   Volume2,
   VolumeX,
+  KeyRound,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -854,13 +855,17 @@ export default function App() {
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [loginEmail, setLoginEmail] = useState('admin@barberflow.pe');
-  const [loginPassword, setLoginPassword] = useState('Barber2026!');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [registerName, setRegisterName] = useState('');
   const [registerShop, setRegisterShop] = useState('');
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string; barberId?: string }>({ name: 'Administrador', email: 'admin@barberflow.pe', role: 'Dueño', barberId: '' });
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string; barberId?: string }>({ name: 'Administrador', email: '', role: 'Dueño', barberId: '' });
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdError, setPwdError] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
   const [barberModalOpen, setBarberModalOpen] = useState(false);
   const [editingBarber, setEditingBarber] = useState<Barber | null>(null);
   const [walkInPaid, setWalkInPaid] = useState(false);
@@ -874,6 +879,8 @@ export default function App() {
   const [tenants, setTenants] = useState<BarbershopTenant[]>(TENANTS);
   const [activeTenantId, setActiveTenantId] = useState<string>(TENANTS[0].id);
   const [panelPalette, setPanelPalette] = useState<PanelPaletteId>('oro-grafito');
+  const [businessType, setBusinessType] = useState<BusinessType>('barberia');
+  const bizCopy = getBusinessCopy(businessType);
   const [subscription, setSubscription] = useState<{
     endsAt: string;
     monthlyFee: number;
@@ -961,14 +968,17 @@ export default function App() {
   const bookingsSeededRef = useRef<boolean>(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const [newBooking, setNewBooking] = useState({
-    clientId: INITIAL_CLIENTS[0].id,
-    barberId: INITIAL_BARBERS[0].id,
-    serviceId: INITIAL_SERVICES[1].id,
-    date: '2026-12-24',
+  const [newBooking, setNewBooking] = useState(() => ({
+    clientId: '',
+    clientMode: 'existing' as 'existing' | 'new',
+    quickClientName: '',
+    quickClientPhone: '',
+    barberId: '',
+    serviceId: '',
+    date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' }),
     time: '16:00',
     status: 'Pendiente' as 'Pendiente' | 'Confirmada',
-  });
+  }));
 
   // Calendar state (December 2026)
   const [calYear, setCalYear] = useState(2026);
@@ -1146,6 +1156,9 @@ export default function App() {
             if (!active || !data?.dbConnected) return;
             if (data.modules) setTenantModules(data.modules);
             if (data.theme?.panelPalette && data.theme.panelPalette in PANEL_PALETTES) setPanelPalette(data.theme.panelPalette);
+            if (data.theme?.businessType === 'spa' || data.theme?.businessType === 'salon' || data.theme?.businessType === 'barberia') {
+              setBusinessType(data.theme.businessType);
+            }
             if (data.subscription) setSubscription(data.subscription);
             if (Array.isArray(data.tenants) && data.tenants.length) {
               setTenants(data.tenants);
@@ -1553,54 +1566,170 @@ export default function App() {
     }
   };
 
-  const handleCreateBooking = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    const client = clients.find((c) => c.id === newBooking.clientId);
-    const barber = barbers.find((b) => b.id === newBooking.barberId);
-    const service = services.find((s) => s.id === newBooking.serviceId);
-    if (!client || !barber || !service) return;
+    setPwdError('');
+    if (!pwdForm.currentPassword || !pwdForm.newPassword) {
+      setPwdError('Completa tu contraseña actual y la nueva contraseña.');
+      return;
+    }
+    if (pwdForm.newPassword.length < 6) {
+      setPwdError('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setPwdError('La confirmación no coincide con la nueva contraseña.');
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          currentPassword: pwdForm.currentPassword,
+          newPassword: pwdForm.newPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPwdError(data?.error || 'No se pudo actualizar la contraseña.');
+        return;
+      }
+      setPasswordModalOpen(false);
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      showToast('Contraseña actualizada correctamente');
+    } catch {
+      setPwdError('Error de conexión al actualizar la contraseña.');
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!bookingModalOpen) return;
+    setNewBooking((prev) => {
+      const activeServices = services.filter((sv) => sv.active);
+      const validClient = clients.some((c) => c.id === prev.clientId) ? prev.clientId : (clients[0]?.id || '');
+      const validBarber = barbers.some((b) => b.id === prev.barberId) ? prev.barberId : (barbers[0]?.id || '');
+      const validService = activeServices.some((sv) => sv.id === prev.serviceId)
+        ? prev.serviceId
+        : (activeServices[0]?.id || services[0]?.id || '');
+      const nextMode = clients.length === 0 ? 'new' : prev.clientMode;
+      return {
+        ...prev,
+        clientId: validClient,
+        clientMode: nextMode,
+        barberId: validBarber,
+        serviceId: validService,
+        date: prev.date || todayLima,
+      };
+    });
+  }, [bookingModalOpen, clients, barbers, services, todayLima]);
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const useQuickClient = newBooking.clientMode === 'new' || clients.length === 0;
+    const selectedClient = useQuickClient ? null : (clients.find((c) => c.id === newBooking.clientId) || clients[0] || null);
+    const clientName = useQuickClient ? newBooking.quickClientName.trim() : (selectedClient?.name || '');
+    const clientPhone = useQuickClient ? newBooking.quickClientPhone.trim() : (selectedClient?.phone || '');
+    const clientId = selectedClient?.id || '';
+
+    if (!clientName) {
+      showToast('Ingresa o selecciona el nombre del cliente.', 'info');
+      return;
+    }
+
+    const activeServices = services.filter((sv) => sv.active);
+    const service = activeServices.find((sv) => sv.id === newBooking.serviceId) || activeServices[0] || services[0];
+    if (!service) {
+      showToast('Primero crea al menos un servicio en Catálogo de Servicios.', 'info');
+      return;
+    }
+
+    const barber = barbers.find((b) => b.id === newBooking.barberId) || barbers[0] || null;
+    const bookingDate = newBooking.date || todayLima;
+    const bookingTime = newBooking.time || '16:00';
+    const tempId = `bk-${Date.now()}`;
 
     const created: Booking = {
-      id: `bk-${Date.now()}`,
-      clientId: client.id,
-      clientName: client.name,
-      clientPhone: client.phone || '',
-      barberId: barber.id,
-      barberName: barber.name,
+      id: tempId,
+      clientId,
+      clientName,
+      clientPhone,
+      barberId: barber?.id || '',
+      barberName: barber?.name || 'Cualquier especialista',
       serviceId: service.id,
       serviceName: service.name,
       price: service.price,
-      date: newBooking.date,
-      time: newBooking.time,
+      date: bookingDate,
+      time: bookingTime,
       status: walkInPaid ? 'En cola (Pagado)' : newBooking.status,
       source: walkInPaid ? 'walk-in' : 'panel',
     };
-    knownBookingIdsRef.current.add(created.id);
+
+    knownBookingIdsRef.current.add(tempId);
     setBookings((prev) => [created, ...prev]);
-    void apiCall('/api/bookings', 'POST', {
-      ...created,
-      tenantId: activeTenantId,
-      walkInPaid,
-      paymentMethod: walkInMethod,
-    }).then((res) => {
-      const serverBk = (res as { booking?: { id?: string } } | null)?.booking;
-      if (serverBk?.id) {
-        knownBookingIdsRef.current.add(serverBk.id);
-        setBookings((prev) => prev.map((x) => (x.id === created.id ? { ...x, id: serverBk.id as string } : x)));
+
+    try {
+      const resp = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          ...created,
+          tenantId: activeTenantId,
+          walkInPaid,
+          paymentMethod: walkInMethod,
+        }),
+      });
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setBookings((prev) => prev.filter((x) => x.id !== tempId));
+        showToast(res?.error || 'No se pudo guardar la reserva.', 'info');
+        return;
       }
-    });
+      if (res?.booking?.id) {
+        knownBookingIdsRef.current.add(String(res.booking.id));
+        setBookings((prev) => prev.map((x) => (x.id === tempId ? { ...x, id: String(res.booking.id) } : x)));
+      }
+      if (res?.invoice?.id) {
+        setInvoices((prev) => [
+          {
+            id: String(res.invoice.id),
+            number: String(res.invoice.number || ''),
+            clientName,
+            date: bookingDate,
+            amount: Number(res.invoice.amount || service.price),
+            status: 'Pagada',
+            paymentMethod: (res.invoice.paymentMethod || walkInMethod) as PaymentMethod,
+            concept: service.name,
+          },
+          ...prev,
+        ]);
+      }
+    } catch {
+      setBookings((prev) => prev.filter((x) => x.id !== tempId));
+      showToast('Error de conexión al guardar la reserva.', 'info');
+      return;
+    }
+
     if (walkInPaid) {
       setWalkInPaid(false);
     }
-    setBarbers((prev) =>
-      prev.map((b) =>
-        b.id === barber.id
-          ? { ...b, bookingsToday: b.bookingsToday + 1, revenueToday: b.revenueToday + service.price }
-          : b
-      )
-    );
+    if (barber) {
+      setBarbers((prev) =>
+        prev.map((b) =>
+          b.id === barber.id
+            ? { ...b, bookingsToday: b.bookingsToday + 1, revenueToday: b.revenueToday + service.price }
+            : b
+        )
+      );
+    }
+    setNewBooking((prev) => ({ ...prev, quickClientName: '', quickClientPhone: '' }));
     setBookingModalOpen(false);
-    showToast(`Reserva creada para ${client.name} (${newBooking.date} ${newBooking.time})`);
+    showToast(`Reserva creada para ${clientName} (${bookingDate} ${bookingTime})`);
   };
 
   const getBookingClientPhone = (b: Booking): string => {
@@ -2159,9 +2288,10 @@ export default function App() {
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">Correo electrónico</label>
               <input
                 type="email"
+                autoComplete="email"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="admin@barberflow.pe"
+                placeholder="tu-correo@negocio.com"
                 className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
               />
             </div>
@@ -2170,9 +2300,10 @@ export default function App() {
               <label className="mb-1.5 block text-xs font-medium text-zinc-300">Contraseña</label>
               <input
                 type="password"
+                autoComplete="current-password"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="Ingresa tu contraseña"
                 className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-yellow-500 focus:outline-none"
               />
             </div>
@@ -2196,7 +2327,7 @@ export default function App() {
             <InstallAppButton appName={platformBrand.siteName} />
           </div>
           <p className="mt-4 text-center text-xs text-zinc-500">
-            Acceso exclusivo para barberías autorizadas.
+            Acceso exclusivo para negocios autorizados.
           </p>
         </div>
       </div>
@@ -2239,7 +2370,7 @@ export default function App() {
     diseno: { title: 'Diseño y Colores Corporativos', subtitle: 'Elige entre las 3 plantillas de barbería, ajusta tus colores y personaliza tu fondo mate borroso' },
     fidelizacion: { title: 'Fidelización & Sellador NFC', subtitle: 'Tarjeta digital de sellos, caja QR/NFC, panel de métricas y tarjetas físicas NFC' },
     resenas: { title: 'Reseñas de Google & Feedback', subtitle: 'Redirige calificaciones de 4–5 estrellas a Google Maps y atiende alertas privadas por WhatsApp' },
-    equipo: { title: 'Gestión de Equipo', subtitle: 'Barberos activos, fotos, accesos de rol y comisiones', ctaLabel: '+ Nuevo Barbero', onCta: () => { setEditingBarber(null); setBarberModalOpen(true); } },
+    equipo: { title: 'Gestión de Equipo', subtitle: `${bizCopy.staffPlural} activos, fotos, accesos de rol y comisiones`, ctaLabel: `+ Nuevo ${bizCopy.staffSingular}`, onCta: () => { setEditingBarber(null); setBarberModalOpen(true); } },
     facturacion: { title: 'Facturación', subtitle: 'Control de pagos, reportes y descarga de comprobantes PDF', ctaLabel: '+ Nueva Factura', onCta: () => setInvoiceModalOpen(true) },
     clientes: { title: 'Clientes', subtitle: 'CRM de clientes frecuentes, historial y calificaciones', ctaLabel: '+ Nuevo Cliente', onCta: () => setClientModalOpen(true) },
     'agente-ia': { title: 'Agente de IA', subtitle: 'Responde clientes de WhatsApp e Instagram automáticamente', ctaLabel: 'Guardar configuración', onCta: handleSaveAgentConfig },
@@ -2540,7 +2671,7 @@ export default function App() {
           <div className="mb-1.5 flex items-center justify-between">
             <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               <Building2 className="h-3 w-3 text-yellow-500" />
-              {tenants.length > 1 ? `Sede activa (${tenants.length})` : 'Mi Barbería'}
+              {tenants.length > 1 ? `Sede activa (${tenants.length})` : bizCopy.sidebarLabel}
             </label>
             <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-yellow-400">
               {activeTenant.invoiceSeries || 'B001'}
@@ -2646,21 +2777,52 @@ export default function App() {
         </nav>
 
         {/* User Footer */}
-        <div className="border-t border-[#27272A] p-3">
+        <div className="border-t border-[#27272A] p-3 space-y-2">
           <div className="flex items-center justify-between rounded-lg bg-[#18181B] px-3 py-2.5 border border-[#27272A]">
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-zinc-200">{currentUser.name}</p>
               <p className="truncate text-[11px] text-zinc-500">{currentUser.email}</p>
             </div>
-            <button
-              type="button"
-              title="Cerrar sesión"
-              onClick={() => { void apiCall('/api/auth/logout', 'POST'); setIsAuthenticated(false); }}
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                title="Cambiar contraseña"
+                onClick={() => {
+                  setPwdError('');
+                  setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                  setPasswordModalOpen(true);
+                }}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-yellow-400 cursor-pointer"
+              >
+                <KeyRound className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                title="Cerrar sesión"
+                onClick={() => {
+                  void apiCall('/api/auth/logout', 'POST');
+                  setLoginEmail('');
+                  setLoginPassword('');
+                  setIsAuthenticated(false);
+                }}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPwdError('');
+              setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+              setPasswordModalOpen(true);
+            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-1.5 text-[11px] font-semibold text-zinc-300 hover:border-yellow-500/40 hover:text-yellow-400 transition-colors cursor-pointer"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Cambiar contraseña
+          </button>
         </div>
       </aside>
 
@@ -3051,7 +3213,7 @@ export default function App() {
                   <thead className="border-b border-[#27272A] bg-[#121215] text-xs uppercase text-zinc-400">
                     <tr>
                       <th className="px-4 py-3.5">Cliente</th>
-                      <th className="px-4 py-3.5">Barbero</th>
+                      <th className="px-4 py-3.5">{bizCopy.staffSingular}</th>
                       <th className="px-4 py-3.5">Fecha / Hora</th>
                       <th className="px-4 py-3.5">Servicio</th>
                       <th className="px-4 py-3.5">Precio</th>
@@ -3271,7 +3433,7 @@ export default function App() {
                             <div>
                               <p className="text-sm font-semibold text-zinc-100">{b.clientName}</p>
                               <p className="text-xs text-zinc-400">
-                                {b.serviceName} · Barbero: <span className="text-zinc-200">{b.barberName}</span>
+                                {b.serviceName} · {bizCopy.staffSingular}: <span className="text-zinc-200">{b.barberName}</span>
                               </p>
                             </div>
                           </div>
@@ -3867,7 +4029,7 @@ export default function App() {
           {section === 'equipo' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard title="Barberos Activos" value={`${teamStats.active}/${barbers.length}`} icon={Users} subtitle="En turno hoy" />
+                <KpiCard title={`${bizCopy.staffPlural} Activos`} value={`${teamStats.active}/${barbers.length}`} icon={Users} subtitle="En turno hoy" />
                 <KpiCard title="Rating Promedio" value={teamStats.avgRating.toFixed(1)} icon={Star} subtitle={`${teamStats.totalReviews} reseñas totales`} />
                 <KpiCard title="Ingresos Hoy" value={formatPEN(teamStats.revToday)} icon={DollarSign} subtitle="Turnos de hoy" />
                 <KpiCard title="Comisiones Hoy" value={formatPEN(teamStats.commToday)} icon={Award} subtitle={`Promedio ${teamStats.avgCommPct.toFixed(1)}%`} />
@@ -4833,19 +4995,63 @@ export default function App() {
             </div>
             <form onSubmit={handleCreateBooking} className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Cliente</label>
-                <select
-                  value={newBooking.clientId}
-                  onChange={(e) => setNewBooking({ ...newBooking, clientId: e.target.value })}
-                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs text-zinc-400">Cliente</label>
+                  {clients.length > 0 && (
+                    <div className="inline-flex rounded-lg border border-[#27272A] bg-[#121215] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setNewBooking({ ...newBooking, clientMode: 'existing' })}
+                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                          newBooking.clientMode === 'existing' ? 'bg-[#EAB308] text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        Registrado
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewBooking({ ...newBooking, clientMode: 'new' })}
+                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                          newBooking.clientMode === 'new' ? 'bg-[#EAB308] text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        + Nuevo rápido
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {newBooking.clientMode === 'existing' && clients.length > 0 ? (
+                  <select
+                    value={newBooking.clientId}
+                    onChange={(e) => setNewBooking({ ...newBooking, clientId: e.target.value })}
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  >
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}{c.phone ? ` (${c.phone})` : ''}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      value={newBooking.quickClientName}
+                      onChange={(e) => setNewBooking({ ...newBooking, quickClientName: e.target.value })}
+                      placeholder="Nombre del cliente"
+                      className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                    />
+                    <input
+                      type="tel"
+                      value={newBooking.quickClientPhone}
+                      onChange={(e) => setNewBooking({ ...newBooking, quickClientPhone: e.target.value })}
+                      placeholder="WhatsApp (ej. 999888777)"
+                      className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                    />
+                  </div>
+                )}
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Barbero</label>
+                <label className="mb-1 block text-xs text-zinc-400">{bizCopy.staffSingular}</label>
                 <select
                   value={newBooking.barberId}
                   onChange={(e) => setNewBooking({ ...newBooking, barberId: e.target.value })}
@@ -5655,6 +5861,88 @@ export default function App() {
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
                   {invoiceIsTest ? 'Emitir Prueba (PRU)' : 'Emitir Comprobante'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Cambiar Contraseña */}
+      {passwordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-yellow-400" />
+                <h3 className="text-base font-bold text-white">Actualizar Contraseña</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Contraseña actual</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                  placeholder="Ingresa tu contraseña actual"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Nueva contraseña (mín. 6 caracteres)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  placeholder="Nueva contraseña"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Confirmar nueva contraseña</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={pwdForm.confirmPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+                  placeholder="Repite la nueva contraseña"
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                />
+              </div>
+              {pwdError && (
+                <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                  {pwdError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdBusy}
+                  className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                >
+                  {pwdBusy ? 'Guardando...' : 'Guardar Contraseña'}
                 </button>
               </div>
             </form>

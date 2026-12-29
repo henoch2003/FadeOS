@@ -21,9 +21,11 @@ import {
   THEME_PRESETS,
   PANEL_PALETTES,
   hexToRgba,
+  getBusinessCopy,
   type TenantTheme,
   type ThemePresetId,
   type PanelPaletteId,
+  type BusinessType,
 } from '@/lib/theme';
 
 const SAMPLE_BG_PHOTOS = [
@@ -205,7 +207,7 @@ export default function ThemeDesigner({
   shopName: string;
   slug: string;
   onToast: (msg: string) => void;
-  onProfileUpdated?: (updated: { name: string; city: string; logoUrl: string; invoiceSeries: string; panelPalette?: PanelPaletteId }) => void;
+  onProfileUpdated?: (updated: { name: string; city: string; logoUrl: string; invoiceSeries: string; panelPalette?: PanelPaletteId; businessType?: BusinessType }) => void;
 }) {
   const [theme, setTheme] = useState<TenantTheme>(DEFAULT_THEME);
   const [profile, setProfile] = useState({
@@ -306,7 +308,7 @@ export default function ThemeDesigner({
         city: profile.city,
         logoUrl: profile.logoUrl,
         invoiceSeries: profile.invoiceSeries,
-        panelPalette: theme.panelPalette,
+        panelPalette: theme.panelPalette, businessType: theme.businessType || 'barberia',
       });
       onToast('✅ Nombre, logo y paleta empresarial guardados.');
     } catch {
@@ -650,6 +652,72 @@ export default function ThemeDesigner({
             </div>
           </div>
 
+          {/* Rubro del negocio (versión independiente por cliente) */}
+          <div className="space-y-3 border-t border-[#27272A] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-xs font-bold text-white">Tipo de negocio (versión independiente)</label>
+                <p className="text-[11px] text-zinc-400">
+                  Adapta los textos de tu panel y tarjeta pública solo para este negocio sin afectar a otros clientes.
+                </p>
+              </div>
+              <div className="inline-flex flex-wrap gap-1.5">
+                {([
+                  { id: 'barberia', label: 'Barbería' },
+                  { id: 'spa', label: 'Spa & Estética' },
+                  { id: 'salon', label: 'Salón de Belleza' },
+                ] as const).map((opt) => {
+                  const activeBt = (theme.businessType || 'barberia') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        const prevCopy = getBusinessCopy(theme.businessType || 'barberia');
+                        const nextCopy = getBusinessCopy(opt.id);
+                        setTheme((t) => ({
+                          ...t,
+                          businessType: opt.id,
+                          cardSubtitle:
+                            !t.cardSubtitle || t.cardSubtitle === prevCopy.defaultSubtitle
+                              ? nextCopy.defaultSubtitle
+                              : t.cardSubtitle,
+                        }));
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                        activeBt
+                          ? 'border-yellow-500 bg-yellow-500/20 text-yellow-300'
+                          : 'border-[#27272A] bg-[#121215] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">Subtítulo debajo del nombre (tarjeta pública)</label>
+                <input
+                  value={theme.cardSubtitle || ''}
+                  onChange={(e) => setTheme((t) => ({ ...t, cardSubtitle: e.target.value }))}
+                  placeholder={getBusinessCopy(theme).defaultSubtitle}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs uppercase tracking-wider text-white focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">Descripción corta de la tarjeta pública</label>
+                <input
+                  value={theme.cardBio || ''}
+                  onChange={(e) => setTheme((t) => ({ ...t, cardBio: e.target.value }))}
+                  placeholder={getBusinessCopy(theme).defaultBio}
+                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-xs text-white focus:border-yellow-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* Profile Logo + Tagline */}
           <div className="grid gap-4 border-t border-[#27272A] pt-4 sm:grid-cols-3">
             <div>
@@ -845,12 +913,12 @@ export default function ThemeDesigner({
                 className="text-[9px] font-bold uppercase tracking-[0.22em]"
                 style={{ color: isLight ? '#475569' : hexToRgba(accent, 0.88) }}
               >
-                CORTE · BARBA · ESTILO
+                {theme.cardSubtitle || getBusinessCopy(theme).defaultSubtitle}
               </p>
 
               <div className="mt-5 w-full space-y-2.5">
                 {[
-                  { icon: Calendar, title: 'Reservar Cita', sub: 'Agenda tu corte fácilmente' },
+                  { icon: Calendar, title: 'Reservar Cita', sub: getBusinessCopy(theme).bookSubtitle },
                   { icon: Scissors, title: 'Nuestros Servicios', sub: 'Cortes, barba y más' },
                   { icon: ShoppingBag, title: 'Tienda Online', sub: 'Pomadas y accesorios' },
                 ].map((btn) => {

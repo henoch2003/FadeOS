@@ -27,7 +27,7 @@ import {
   Share2,
 } from 'lucide-react';
 import type { TenantModules } from '@/lib/modules';
-import { DEFAULT_THEME, PANEL_PALETTES, hexToRgba, type TenantTheme } from '@/lib/theme';
+import { DEFAULT_THEME, PANEL_PALETTES, getBusinessCopy, hexToRgba, type TenantTheme } from '@/lib/theme';
 import InstallAppButton from '@/components/InstallAppButton';
 import { renderSocialBrandIcon } from '@/lib/socialIcons';
 import { buildTimeSlots } from '@/lib/schedule';
@@ -495,6 +495,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
   const theme: TenantTheme = tenant.theme || DEFAULT_THEME;
   const activePal = PANEL_PALETTES[theme.panelPalette || 'oro-grafito'] || PANEL_PALETTES['oro-grafito'];
   const palIsLight = activePal.mode === 'light';
+  const bizCopy = getBusinessCopy(theme);
   const accent = theme.accentColor || '#D9AA4F';
   const isLight = theme.surfaceMode === 'light';
   const isPro = theme.preset === 'barber-pro';
@@ -910,7 +911,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   color: isLight ? '#334155' : hexToRgba(accent, 0.88),
                 }}
               >
-                CORTE · BARBA · ESTILO
+                {theme.cardSubtitle || bizCopy.defaultSubtitle}
               </p>
 
               {/* Description */}
@@ -920,7 +921,13 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                   color: isLight ? '#334155' : 'rgba(241, 245, 249, 0.84)',
                 }}
               >
-                {info?.description || `${tenant.city}${info?.open_time ? ` · ${info.open_time} - ${info.close_time}` : ''}`}
+                {theme.cardBio
+                  ? theme.cardBio
+                  : info?.description && !(bizCopy.type !== 'barberia' && /barber[ií]a/i.test(info.description))
+                    ? info.description
+                    : bizCopy.type !== 'barberia'
+                      ? bizCopy.defaultBio
+                      : `${tenant.city}${info?.open_time ? ` · ${info.open_time} - ${info.close_time}` : ''}`}
               </p>
 
               {/* Social Circles Row */}
@@ -990,7 +997,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     </span>
                     <span className="flex-1 text-center">
                       <span className="block text-sm font-bold tracking-wide">Reservar Cita</span>
-                      <span className="block text-[11px] opacity-70">Agenda tu corte fácilmente</span>
+                      <span className="block text-[11px] opacity-70">{bizCopy.bookSubtitle}</span>
                     </span>
                     <ChevronRight className="h-4 w-4 opacity-70" />
                   </button>
@@ -1054,7 +1061,7 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     </span>
                     <span className="flex-1 text-center">
                       <span className="block text-sm font-bold tracking-wide">Tienda Online</span>
-                      <span className="block text-[11px] opacity-70">Pomadas, aceites y productos ({products.length})</span>
+                      <span className="block text-[11px] opacity-70">{bizCopy.storeSubtitle} ({products.length})</span>
                     </span>
                     <ChevronRight className="h-4 w-4 opacity-70" />
                   </button>
@@ -1445,11 +1452,11 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                 <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3">
                   <img
                     src={currentBarber?.imageUrl || FALLBACK_BARBER_PHOTOS[barberIdx % FALLBACK_BARBER_PHOTOS.length]}
-                    alt={currentBarber?.name || 'Barbero'}
+                    alt={currentBarber?.name || bizCopy.staffSingular}
                     className="h-12 w-12 rounded-xl object-cover object-top"
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[11px] uppercase tracking-wider text-zinc-400">Barbero elegido</p>
+                    <p className="text-[11px] uppercase tracking-wider text-zinc-400">{bizCopy.chosenStaff}</p>
                     <p className="truncate font-black italic uppercase text-white">{currentBarber?.name}</p>
                   </div>
                   <button
@@ -1642,12 +1649,12 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
                     <div className="relative z-10">
                       <p className="text-[11px] font-bold uppercase tracking-widest text-black/80">{tenant.name}</p>
                       <p className="mt-1 text-2xl font-black italic uppercase text-white drop-shadow">
-                        {currentBarber?.name || 'Barbero'}
+                        {currentBarber?.name || bizCopy.staffSingular}
                       </p>
                     </div>
                     <img
                       src={currentBarber?.imageUrl || FALLBACK_BARBER_PHOTOS[barberIdx % FALLBACK_BARBER_PHOTOS.length]}
-                      alt={currentBarber?.name || 'Barbero'}
+                      alt={currentBarber?.name || bizCopy.staffSingular}
                       className="absolute bottom-0 right-0 h-44 w-40 object-cover object-top"
                       style={{ maskImage: 'linear-gradient(#000 72%, transparent)' }}
                     />
