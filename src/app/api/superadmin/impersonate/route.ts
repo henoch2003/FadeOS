@@ -45,7 +45,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      redirectUrl: '/',
+      redirectUrl: `/panel/${encodeURIComponent(String(tRows[0].slug || ''))}`,
       tenantName: tRows[0].name,
     });
   } catch (err) {

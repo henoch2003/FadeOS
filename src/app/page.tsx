@@ -1167,7 +1167,14 @@ export default function App() {
             if (data.subscription) setSubscription(data.subscription);
             if (Array.isArray(data.tenants) && data.tenants.length) {
               setTenants(data.tenants);
-              setActiveTenantId(data.activeTenantId || data.tenants[0].id);
+              const nextActiveId = data.activeTenantId || data.tenants[0].id;
+              setActiveTenantId(nextActiveId);
+              if (typeof window !== 'undefined' && window.location.pathname === '/') {
+                const activeObj = data.tenants.find((t: Tenant) => t.id === nextActiveId) || data.tenants[0];
+                if (activeObj?.slug) {
+                  window.history.replaceState(null, '', `/panel/${encodeURIComponent(activeObj.slug)}`);
+                }
+              }
             }
             if (Array.isArray(data.services)) setServices(data.services);
             if (Array.isArray(data.barbers)) setBarbers(data.barbers);
