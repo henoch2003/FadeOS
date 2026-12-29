@@ -49,8 +49,9 @@ export async function GET(req: Request) {
     const name = tenant?.name || 'FadeOS';
     const ver = encodeURIComponent(tenant?.version || '1');
     const encodedSlug = encodeURIComponent(slug);
-    const icon192 = `/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
-    const icon512 = `/api/og-image/${encodedSlug}?kind=logo&size=512&v=${ver}`;
+    const roleQ = isAdminApp ? '&role=admin' : '';
+    const icon192 = `/api/og-image/${encodedSlug}?kind=logo&size=192${roleQ}&v=${ver}`;
+    const icon512 = `/api/og-image/${encodedSlug}?kind=logo&size=512${roleQ}&v=${ver}`;
 
     const adminShortName =
       name.length <= 6 ? `${name} Admin` : `${name.slice(0, 8).trim()} Adm`;

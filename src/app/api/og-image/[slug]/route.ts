@@ -67,6 +67,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const slug = String(params?.slug || 'platform').toLowerCase();
   const url = new URL(req.url);
   const kind = url.searchParams.get('kind') || 'og';
+  const isAdmin = url.searchParams.get('role') === 'admin';
 
   let title = 'FadeOS';
   let subtitle = 'Reservas online, catálogo de servicios y tienda';
@@ -132,9 +133,11 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
               width: '100%',
               height: '100%',
               display: 'flex',
+              position: 'relative',
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: '#09090B',
+              border: isAdmin ? `${Math.max(6, Math.round(targetPx * 0.035))}px solid #EAB308` : 'none',
             },
           },
           React.createElement('img', {
@@ -142,7 +145,32 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
             width: targetPx,
             height: targetPx,
             style: { width: '100%', height: '100%', objectFit: 'cover' },
-          })
+          }),
+          isAdmin
+            ? React.createElement(
+                'div',
+                {
+                  style: {
+                    position: 'absolute',
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: '#EAB308',
+                    color: '#09090B',
+                    paddingTop: Math.max(4, Math.round(targetPx * 0.025)),
+                    paddingBottom: Math.max(4, Math.round(targetPx * 0.035)),
+                    fontSize: Math.max(18, Math.round(targetPx * 0.14)),
+                    fontWeight: 900,
+                    letterSpacing: '0.12em',
+                    fontFamily: 'sans-serif',
+                  },
+                },
+                'ADMIN'
+              )
+            : null
         );
         const pngBuf = await renderPngBuffer(iconBox, targetPx, targetPx);
         if (pngBuf) {
@@ -231,7 +259,166 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     return new ImageResponse(monogram, { width: targetPx, height: targetPx });
   }
 
-  // Standard OpenGraph image (1200x630)
+  // Distinct OpenGraph card (1200x630) for Admin Panel links (/panel/[slug])
+  if (isAdmin) {
+    let adminLogoUri = '';
+    if (imageCandidate) {
+      if (imageCandidate.startsWith('data:image/')) {
+        const m = imageCandidate.match(/^data:(image\/(?:png|jpeg|jpg|gif));base64,/i);
+        if (m) adminLogoUri = imageCandidate;
+      } else if (/^https?:\/\//i.test(imageCandidate)) {
+        const fetched = await fetchImageAsDataUri(imageCandidate);
+        if (fetched && /^image\/(?:png|jpeg|jpg|gif)$/i.test(fetched.mime)) {
+          adminLogoUri = fetched.dataUri;
+        }
+      }
+    }
+
+    const adminCard = React.createElement(
+      'div',
+      {
+        style: {
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '58px 68px',
+          background: 'linear-gradient(135deg, #09090b 0%, #1c1608 52%, #09090b 100%)',
+          color: '#ffffff',
+          fontFamily: 'sans-serif',
+          border: '10px solid #eab308',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            height: '100%',
+            maxWidth: adminLogoUri ? '700px' : '1020px',
+          },
+        },
+        React.createElement(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px',
+            },
+          },
+          React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                backgroundColor: '#eab308',
+                color: '#09090b',
+                padding: '8px 18px',
+                borderRadius: '999px',
+                fontSize: 22,
+                fontWeight: 900,
+                letterSpacing: '0.12em',
+              },
+            },
+            'PANEL ADMIN'
+          )
+        ),
+        React.createElement(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            },
+          },
+          React.createElement(
+            'div',
+            {
+              style: {
+                fontSize: 70,
+                fontWeight: 900,
+                lineHeight: 1.05,
+                color: '#ffffff',
+              },
+            },
+            title.slice(0, 32)
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                fontSize: 28,
+                lineHeight: 1.35,
+                color: '#e4e4e7',
+              },
+            },
+            'Acceso privado de administración y gestión del negocio.'
+          )
+        ),
+        React.createElement(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: '18px',
+              borderTop: '1px solid rgba(234,179,8,0.45)',
+              paddingTop: '20px',
+              fontSize: 22,
+              color: '#facc15',
+              fontWeight: 700,
+            },
+          },
+          React.createElement('span', null, 'Reservas · Caja · Equipo · Clientes')
+        )
+      ),
+      adminLogoUri
+        ? React.createElement(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                width: '300px',
+                height: '300px',
+                borderRadius: '36px',
+                overflow: 'hidden',
+                border: '6px solid #eab308',
+                backgroundColor: '#09090b',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+            },
+            React.createElement('img', {
+              src: adminLogoUri,
+              width: 300,
+              height: 300,
+              style: { width: '100%', height: '100%', objectFit: 'cover' },
+            })
+          )
+        : null
+    );
+
+    const pngBuf = await renderPngBuffer(adminCard, 1200, 630);
+    if (pngBuf) {
+      return new Response(new Uint8Array(pngBuf), {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Content-Length': String(pngBuf.length),
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+        },
+      });
+    }
+    return new ImageResponse(adminCard, { width: 1200, height: 630 });
+  }
+
+  // Standard OpenGraph image (1200x630) for public client links (/b/[slug])
   if (imageCandidate) {
     if (imageCandidate.startsWith('data:image/')) {
       const binaryRes = serveDataUrl(imageCandidate);

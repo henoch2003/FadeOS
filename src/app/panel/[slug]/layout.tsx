@@ -21,9 +21,9 @@ export async function generateMetadata({
 
   const encodedSlug = encodeURIComponent(tenant.slug);
   const ver = encodeURIComponent(tenant.version || '1');
-  const ogImg = `${origin}/api/og-image/${encodedSlug}?v=${ver}`;
-  const icon192 = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
-  const appleIcon = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=180&v=${ver}`;
+  const ogImg = `${origin}/api/og-image/${encodedSlug}?role=admin&v=${ver}`;
+  const icon192 = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=192&role=admin&v=${ver}`;
+  const appleIcon = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=180&role=admin&v=${ver}`;
   const panelTitle = `${tenant.name} — Panel de Gestión`;
   const adminShortName =
     tenant.name.length <= 6 ? `${tenant.name} Admin` : `${tenant.name.slice(0, 8).trim()} Adm`;
