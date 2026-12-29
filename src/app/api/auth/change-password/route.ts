@@ -28,9 +28,9 @@ export async function POST(req: Request) {
     const currentPassword = String(body?.currentPassword || '');
     const newPassword = String(body?.newPassword || '');
 
-    if (!currentPassword || !newPassword) {
+    if (!newPassword) {
       return NextResponse.json(
-        { error: 'Ingresa tu contraseña actual y la nueva contraseña.' },
+        { error: 'Ingresa tu nueva contraseña.' },
         { status: 400 }
       );
     }
@@ -40,32 +40,47 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (currentPassword === newPassword) {
-      return NextResponse.json(
-        { error: 'La nueva contraseña debe ser diferente a la actual.' },
-        { status: 400 }
-      );
-    }
 
     const sql = await ensureDbReady();
     const rows = await sql`
-      SELECT id, password_hash
+      SELECT id, password_hash, COALESCE(must_change_password, FALSE) AS must_change_password
       FROM users
       WHERE id = ${session.userId} AND tenant_id = ${session.tenantId}
       LIMIT 1
     `;
     const u = rows[0];
-    if (!u || !verifyPassword(currentPassword, String(u.password_hash || ''))) {
-      return NextResponse.json({ error: 'La contraseña actual es incorrecta.' }, { status: 401 });
+    if (!u) {
+      return NextResponse.json({ error: 'Usuario no encontrado.' }, { status: 404 });
+    }
+
+    const forced = Boolean(u.must_change_password);
+    if (!forced) {
+      if (!currentPassword) {
+        return NextResponse.json(
+          { error: 'Ingresa tu contraseña actual y la nueva contraseña.' },
+          { status: 400 }
+        );
+      }
+      if (!verifyPassword(currentPassword, String(u.password_hash || ''))) {
+        return NextResponse.json({ error: 'La contraseña actual es incorrecta.' }, { status: 401 });
+      }
+    }
+
+    if (verifyPassword(newPassword, String(u.password_hash || ''))) {
+      return NextResponse.json(
+        { error: 'La nueva contraseña debe ser diferente a la contraseña temporal o actual.' },
+        { status: 400 }
+      );
     }
 
     await sql`
       UPDATE users
-      SET password_hash = ${hashPassword(newPassword)}
+      SET password_hash = ${hashPassword(newPassword)},
+          must_change_password = FALSE
       WHERE id = ${session.userId} AND tenant_id = ${session.tenantId}
     `;
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, mustChangePassword: false });
   } catch (err) {
     console.error('[api/auth/change-password]', err);
     return NextResponse.json(

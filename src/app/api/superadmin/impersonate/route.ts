@@ -38,6 +38,7 @@ export async function POST(req: Request) {
       name: u ? String(u.name) : `Super-Admin (${tRows[0].name})`,
       email: u ? String(u.email) : 'superadmin@fadeos.app',
       role: 'owner',
+      impersonated: true,
     });
 
     setSessionCookie(token);

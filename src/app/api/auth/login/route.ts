@@ -28,7 +28,16 @@ export async function POST(req: Request) {
 
     const sql = await ensureDbReady();
     const rows = await sql`
-      SELECT u.id, u.tenant_id, u.name, u.email, u.password_hash, u.role, COALESCE(u.barber_id, '') AS barber_id, t.is_active
+      SELECT
+        u.id,
+        u.tenant_id,
+        u.name,
+        u.email,
+        u.password_hash,
+        u.role,
+        COALESCE(u.barber_id, '') AS barber_id,
+        COALESCE(u.must_change_password, FALSE) AS must_change_password,
+        t.is_active
       FROM users u
       JOIN tenants t ON t.id = u.tenant_id
       WHERE LOWER(u.email) = ${email}
@@ -45,6 +54,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const mustChangePassword = Boolean(u.must_change_password);
     const token = signSession({
       userId: u.id,
       tenantId: u.tenant_id,
@@ -56,7 +66,14 @@ export async function POST(req: Request) {
     setSessionCookie(token);
     return NextResponse.json({
       ok: true,
-      user: { name: u.name, email: u.email, role: u.role, barberId: String(u.barber_id || ''), tenantId: u.tenant_id },
+      user: {
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        barberId: String(u.barber_id || ''),
+        tenantId: u.tenant_id,
+        mustChangePassword,
+      },
     });
   } catch (err) {
     console.error('[auth/login]', err);

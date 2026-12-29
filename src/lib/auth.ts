@@ -38,6 +38,7 @@ export interface SessionPayload {
   email: string;
   role: string;
   barberId?: string;
+  impersonated?: boolean;
   exp: number;
 }
 

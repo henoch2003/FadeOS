@@ -13,7 +13,7 @@ export function getSql() {
   return neon(url);
 }
 
-const CURRENT_SCHEMA_VERSION = 7;
+const CURRENT_SCHEMA_VERSION = 8;
 
 let initialized = false;
 let initPromise: Promise<void> | null = null;
@@ -288,6 +288,7 @@ export async function ensureDbReady() {
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS invoice_seq INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE loyalty_members ADD COLUMN IF NOT EXISTS last_stamped_at TIMESTAMPTZ`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS barber_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS max_branches INTEGER NOT NULL DEFAULT 1`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS subscription_ends_at TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2) NOT NULL DEFAULT 0`;

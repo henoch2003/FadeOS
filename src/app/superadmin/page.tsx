@@ -344,6 +344,16 @@ export default function SuperAdminPage() {
   });
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingTenant, setDeletingTenant] = useState<TenantRow | null>(null);
+  const [resetTenant, setResetTenant] = useState<TenantRow | null>(null);
+  const [resetCustomPwd, setResetCustomPwd] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetResult, setResetResult] = useState<{
+    tenantName: string;
+    ownerName: string;
+    ownerEmail: string;
+    tempPassword: string;
+  } | null>(null);
+  const [resetCopied, setResetCopied] = useState(false);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [enteringId, setEnteringId] = useState<string | null>(null);
 
@@ -604,6 +614,64 @@ export default function SuperAdminPage() {
       setError('Error de conexión al abrir el sistema.');
     } finally {
       setEnteringId(null);
+    }
+  }
+
+  function openResetPasswordModal(t: TenantRow) {
+    const defaultPwd = String(t.owner_name || '').trim() || String(t.owner_email || '').split('@')[0] || 'fadeos123';
+    setResetTenant(t);
+    setResetCustomPwd(defaultPwd);
+    setResetResult(null);
+    setResetCopied(false);
+    setError('');
+  }
+
+  async function handleConfirmResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTenant) return;
+    setResetBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch('/api/superadmin/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-superadmin-key': adminKey.trim(),
+        },
+        body: JSON.stringify({
+          tenantId: resetTenant.id,
+          customPassword: resetCustomPwd.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'No se pudo resetear la contraseña.');
+        return;
+      }
+      setResetResult({
+        tenantName: data.tenantName || resetTenant.name,
+        ownerName: data.ownerName || resetTenant.owner_name || '',
+        ownerEmail: data.ownerEmail || resetTenant.owner_email || '',
+        tempPassword: data.tempPassword,
+      });
+      setNotice(`🔑 Contraseña de "${resetTenant.name}" restablecida. Al ingresar le pedirá crear una nueva clave.`);
+    } catch {
+      setError('Error de conexión al resetear la contraseña.');
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function handleCopyResetCredentials() {
+    if (!resetResult) return;
+    const text = `Acceso a ${resetResult.tenantName}\nCorreo: ${resetResult.ownerEmail}\nContraseña temporal: ${resetResult.tempPassword}\n(Al ingresar te pedirá crear tu nueva contraseña personal)`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setResetCopied(true);
+      setTimeout(() => setResetCopied(false), 2000);
+    } catch {
+      setError('No se pudo copiar al portapapeles.');
     }
   }
 
@@ -2065,6 +2133,14 @@ export default function SuperAdminPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => openResetPasswordModal(t)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Resetear clave
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => toggleTenantStatus(t)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
                         t.is_active
@@ -2226,6 +2302,124 @@ export default function SuperAdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal: Reset Client Password */}
+      {resetTenant && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-sky-500/40 bg-[#18181B] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Resetear contraseña</h3>
+                  <p className="text-xs text-zinc-400">
+                    {resetTenant.name} · Admin: {resetTenant.owner_name || 'Sin nombre'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetTenant(null);
+                  setResetResult(null);
+                }}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {!resetResult ? (
+              <form onSubmit={handleConfirmResetPassword} className="space-y-4">
+                <div className="rounded-xl border border-[#27272A] bg-[#121215] p-3 text-xs text-zinc-300 space-y-1">
+                  <p>
+                    <span className="text-zinc-500">Correo de acceso:</span>{' '}
+                    <span className="font-medium text-white">{resetTenant.owner_email || 'Sin correo'}</span>
+                  </p>
+                  <p className="text-zinc-400">
+                    Por defecto se usa el <strong className="text-sky-300">nombre de usuario</strong> como contraseña temporal. Cuando el cliente ingrese, el sistema le pedirá obligatoriamente crear una nueva contraseña que recuerde.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                    Contraseña temporal (por defecto: nombre de usuario)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={resetCustomPwd}
+                    onChange={(e) => setResetCustomPwd(e.target.value)}
+                    placeholder="Nombre de usuario"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-white focus:border-sky-500/60 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setResetTenant(null)}
+                    className="rounded-lg border border-[#27272A] bg-[#121215] px-4 py-2 text-xs text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resetBusy}
+                    className="rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-60 px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                  >
+                    {resetBusy ? 'Reseteando...' : 'Confirmar y resetear clave'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs space-y-1.5">
+                  <p className="font-semibold text-emerald-300">
+                    Contraseña restablecida correctamente
+                  </p>
+                  <p className="text-zinc-200">
+                    <span className="text-zinc-400">Correo:</span> {resetResult.ownerEmail}
+                  </p>
+                  <p className="text-zinc-200">
+                    <span className="text-zinc-400">Clave temporal:</span>{' '}
+                    <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono font-bold text-yellow-300">
+                      {resetResult.tempPassword}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-emerald-200/80 pt-1">
+                    Al iniciar sesión, el cliente deberá cambiarla por una contraseña propia que recuerde antes de entrar al panel.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyResetCredentials}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-500/10 hover:bg-yellow-500/20 px-3.5 py-2 text-xs font-semibold text-yellow-300 cursor-pointer"
+                  >
+                    {resetCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {resetCopied ? 'Copiado' : 'Copiar datos'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetTenant(null);
+                      setResetResult(null);
+                    }}
+                    className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
+                  >
+                    Listo
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal: Confirm Permanent Delete */}
       {deletingTenant && (

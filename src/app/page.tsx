@@ -863,6 +863,7 @@ export default function App() {
   const [registerShop, setRegisterShop] = useState('');
   const [currentUser, setCurrentUser] = useState<{ name: string; email: string; role: string; barberId?: string }>({ name: 'Administrador', email: '', role: 'Dueño', barberId: '' });
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwdError, setPwdError] = useState('');
   const [pwdBusy, setPwdBusy] = useState(false);
@@ -1149,6 +1150,10 @@ export default function App() {
         setIsAuthenticated(true);
         if (me.user) {
           setCurrentUser({ name: me.user.name, email: me.user.email, role: me.user.role || 'Dueño', barberId: me.user.barberId || '' });
+          if (me.user.mustChangePassword) {
+            setMustChangePassword(true);
+            setPasswordModalOpen(true);
+          }
         }
         return fetch('/api/bootstrap', { credentials: 'include' })
           .then((r) => (r.ok ? r.json() : null))
@@ -1569,8 +1574,12 @@ export default function App() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdError('');
-    if (!pwdForm.currentPassword || !pwdForm.newPassword) {
-      setPwdError('Completa tu contraseña actual y la nueva contraseña.');
+    if ((!mustChangePassword && !pwdForm.currentPassword) || !pwdForm.newPassword) {
+      setPwdError(
+        mustChangePassword
+          ? 'Ingresa tu nueva contraseña.'
+          : 'Completa tu contraseña actual y la nueva contraseña.'
+      );
       return;
     }
     if (pwdForm.newPassword.length < 6) {
@@ -1597,6 +1606,7 @@ export default function App() {
         setPwdError(data?.error || 'No se pudo actualizar la contraseña.');
         return;
       }
+      setMustChangePassword(false);
       setPasswordModalOpen(false);
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       showToast('Contraseña actualizada correctamente');
@@ -5875,29 +5885,40 @@ export default function App() {
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <KeyRound className="h-4 w-4 text-yellow-400" />
-                <h3 className="text-base font-bold text-white">Actualizar Contraseña</h3>
+                <h3 className="text-base font-bold text-white">
+                  {mustChangePassword ? 'Crea tu nueva contraseña' : 'Actualizar Contraseña'}
+                </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setPasswordModalOpen(false)}
-                className="text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              {!mustChangePassword && (
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              )}
             </div>
-            <form onSubmit={handleChangePassword} className="space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Contraseña actual</label>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={pwdForm.currentPassword}
-                  onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
-                  placeholder="Ingresa tu contraseña actual"
-                  className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
-                />
+            {mustChangePassword && (
+              <div className="mb-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+                Tu contraseña fue restablecida. Por seguridad, elige una <strong className="text-amber-100">nueva contraseña que recuerdes</strong> antes de continuar usando el sistema.
               </div>
+            )}
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              {!mustChangePassword && (
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Contraseña actual</label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={pwdForm.currentPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                    placeholder="Ingresa tu contraseña actual"
+                    className="w-full rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2 text-sm text-zinc-100"
+                  />
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs text-zinc-400">Nueva contraseña (mín. 6 caracteres)</label>
                 <input
@@ -5930,19 +5951,35 @@ export default function App() {
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPasswordModalOpen(false)}
-                  className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer"
-                >
-                  Cancelar
-                </button>
+                {!mustChangePassword ? (
+                  <button
+                    type="button"
+                    onClick={() => setPasswordModalOpen(false)}
+                    className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).finally(() => {
+                        setMustChangePassword(false);
+                        setPasswordModalOpen(false);
+                        setIsAuthenticated(false);
+                      });
+                    }}
+                    className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                  >
+                    Cerrar sesión
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={pwdBusy}
                   className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-60 px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer"
                 >
-                  {pwdBusy ? 'Guardando...' : 'Guardar Contraseña'}
+                  {pwdBusy ? 'Guardando...' : mustChangePassword ? 'Guardar y Continuar' : 'Guardar Contraseña'}
                 </button>
               </div>
             </form>
