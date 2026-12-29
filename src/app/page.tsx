@@ -2012,7 +2012,7 @@ export default function App() {
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     const amountNum = Math.max(1, Number(invoiceForm.amount) || 0);
-    const series = invoiceIsTest ? 'PRU' : (activeTenant.invoiceSeries || 'B001').toUpperCase();
+    const series = (activeTenant.invoiceSeries || 'B001').toUpperCase();
     let maxSeq = 0;
     invoices.forEach((inv) => {
       const n = getSeriesSeq(inv.number, series);
@@ -2031,7 +2031,7 @@ export default function App() {
       paymentMethod: invoiceForm.paymentMethod,
       concept: invoiceForm.concept.trim() || 'Servicios de Barbería',
     };
-    const sendAsTest = invoiceIsTest;
+    const sendAsTest = false;
     setInvoices((prev) => [created, ...prev]);
     void apiCall('/api/invoices', 'POST', { ...created, number: '', isTest: sendAsTest, tenantId: activeTenantId }).then((res) => {
       const r = res as { id?: string; number?: string } | null;
@@ -5863,21 +5863,12 @@ export default function App() {
                   </select>
                 </div>
               </div>
-              <label className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={invoiceIsTest}
-                  onChange={(e) => setInvoiceIsTest(e.target.checked)}
-                  className="h-4 w-4 rounded accent-amber-500"
-                />
-                <span>Comprobante de prueba (serie <strong>PRU</strong> — no afecta tu correlativo ni caja real)</span>
-              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => { setInvoiceModalOpen(false); setInvoiceIsTest(false); }} className="rounded-lg border border-[#27272A] px-4 py-2 text-xs text-zinc-300 cursor-pointer">
                   Cancelar
                 </button>
                 <button type="submit" className="rounded-lg bg-[#EAB308] hover:bg-[#FACC15] px-4 py-2 text-xs font-bold text-zinc-950 cursor-pointer">
-                  {invoiceIsTest ? 'Emitir Prueba (PRU)' : 'Emitir Comprobante'}
+                  Emitir Comprobante
                 </button>
               </div>
             </form>
