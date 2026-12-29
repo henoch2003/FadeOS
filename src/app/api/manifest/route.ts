@@ -52,10 +52,12 @@ export async function GET(req: Request) {
     const icon192 = `/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
     const icon512 = `/api/og-image/${encodedSlug}?kind=logo&size=512&v=${ver}`;
 
+    const adminShortName =
+      name.length <= 6 ? `${name} Admin` : `${name.slice(0, 8).trim()} Adm`;
     const manifest = {
       id: isAdminApp ? `/panel/${encodedSlug}` : `/b/${encodedSlug}`,
-      name,
-      short_name: name.slice(0, 12),
+      name: isAdminApp ? `${name} — Admin` : name,
+      short_name: isAdminApp ? adminShortName : name.slice(0, 12),
       description: isAdminApp
         ? `Sistema de gestión de ${name}`
         : tenant?.seoDescription || `Reserva tu turno online, explora los servicios y tienda de ${name}.`,

@@ -25,14 +25,16 @@ export async function generateMetadata({
   const icon192 = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=192&v=${ver}`;
   const appleIcon = `${origin}/api/og-image/${encodedSlug}?kind=logo&size=180&v=${ver}`;
   const panelTitle = `${tenant.name} — Panel de Gestión`;
+  const adminShortName =
+    tenant.name.length <= 6 ? `${tenant.name} Admin` : `${tenant.name.slice(0, 8).trim()} Adm`;
   const panelDesc =
     tenant.seoDescription || `Accede al panel de administración de ${tenant.name}${tenant.city ? ` · ${tenant.city}` : ''}.`;
 
   return {
     metadataBase: new URL(origin),
-    title: tenant.name,
+    title: `${tenant.name} — Admin`,
     manifest: `/api/manifest?admin=1&slug=${encodedSlug}&v=${ver}`,
-    appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: tenant.name },
+    appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: adminShortName },
     description: panelDesc,
     icons: {
       icon: [{ url: icon192, sizes: '192x192', type: 'image/png' }],
