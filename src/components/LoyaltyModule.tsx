@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import jsQR from 'jsqr';
 import {
   Award,
   QrCode,
@@ -330,42 +331,92 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
   async function startCameraScan() {
     setCajaError('');
     if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCajaError('Tu navegador no permite abrir la cámara. Busca al cliente por celular.');
+      setCajaError('Tu navegador no permite abrir la cámara (asegúrate de usar HTTPS). Busca al cliente por celular.');
       return;
     }
-    const BarcodeDetectorCtor = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
-    if (!BarcodeDetectorCtor) {
-      setCajaError('Escáner nativo disponible en Chrome Android/Desktop. En iPhone usa el celular del cliente o la tarjeta NFC.');
-      return;
-    }
+
+    const BarcodeDetectorCtor = (window as unknown as {
+      BarcodeDetector?: new (opts: { formats: string[] }) => {
+        detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
+      };
+    }).BarcodeDetector;
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+
       streamRef.current = stream;
       setCameraOpen(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      }, 100);
 
-      const detector = new BarcodeDetectorCtor({ formats: ['qr_code'] });
+      const attachStream = () => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.setAttribute('playsinline', 'true');
+        video.muted = true;
+        video.srcObject = stream;
+        video.play().catch(() => {});
+      };
+      setTimeout(attachStream, 80);
+      setTimeout(attachStream, 280);
+
+      const nativeDetector = BarcodeDetectorCtor ? new BarcodeDetectorCtor({ formats: ['qr_code'] }) : null;
+      const offscreenCanvas = document.createElement('canvas');
+      const offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+
+      const onDecoded = (rawValue: string) => {
+        const val = String(rawValue || '').trim();
+        if (!val) return;
+        stopCamera();
+        setCajaQuery(val);
+        void lookupMember(val, 'qr');
+      };
+
       scanTimerRef.current = window.setInterval(async () => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return;
-        try {
-          const codes = await detector.detect(videoRef.current);
-          if (codes.length > 0 && codes[0].rawValue) {
-            const val = codes[0].rawValue;
-            stopCamera();
-            setCajaQuery(val);
-            lookupMember(val, 'qr');
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        // 1) Try native hardware BarcodeDetector if supported (Chrome Android/Desktop)
+        if (nativeDetector) {
+          try {
+            const codes = await nativeDetector.detect(video);
+            if (codes.length > 0 && codes[0].rawValue) {
+              onDecoded(codes[0].rawValue);
+              return;
+            }
+          } catch {
+            // fall through to jsQR
           }
-        } catch {
-          // ignore frame read errors
         }
-      }, 350);
+
+        // 2) Universal canvas + jsQR fallback (works on iPhone Safari, iOS PWA, Firefox, etc.)
+        if (offscreenCtx) {
+          try {
+            const maxDim = 640;
+            const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+            const w = Math.max(1, Math.round(video.videoWidth * scale));
+            const h = Math.max(1, Math.round(video.videoHeight * scale));
+            if (offscreenCanvas.width !== w) offscreenCanvas.width = w;
+            if (offscreenCanvas.height !== h) offscreenCanvas.height = h;
+            offscreenCtx.drawImage(video, 0, 0, w, h);
+            const imgData = offscreenCtx.getImageData(0, 0, w, h);
+            const decoded = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+            if (decoded && decoded.data) {
+              onDecoded(decoded.data);
+            }
+          } catch {
+            // ignore frame read errors
+          }
+        }
+      }, 260);
     } catch {
-      setCajaError('No se pudo acceder a la cámara. Revisa los permisos del navegador.');
+      setCajaError('No se pudo acceder a la cámara. En iPhone revisa Configuración → Safari/App → Cámara (Permitir).');
     }
   }
 
@@ -837,7 +888,10 @@ export default function LoyaltyModule({ shopName, slug, logoUrl = '', city = '',
 
               {cameraOpen && (
                 <div className="relative mt-4 overflow-hidden rounded-2xl border-2 border-yellow-500 bg-black">
-                  <video ref={videoRef} className="h-56 w-full object-cover" muted playsInline />
+                  <video ref={videoRef} className="h-64 w-full object-cover" autoPlay muted playsInline />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div className="h-40 w-40 rounded-2xl border-2 border-yellow-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                  </div>
                   <button
                     onClick={stopCamera}
                     className="absolute right-2 top-2 rounded-full bg-black/70 p-1.5 text-white"
