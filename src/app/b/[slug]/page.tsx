@@ -583,12 +583,40 @@ export default function PublicBarbershopPage({ params }: { params: { slug: strin
           .bf-public-themed [class*="text-white"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-[#d9aa4f]"]):not([class*="from-[#f3d48b]"]):not([class*="from-[#d9aa4f]"]):not([class*="bg-[#25D366]"]):not([class*="bg-emerald-"]):not([class*="bg-black"]) {
             color: #0F172A !important;
           }
-          .bf-public-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *),
-          .bf-public-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *) {
+          .bf-public-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]),
+          .bf-public-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]) {
             color: #1E293B !important;
           }
-          .bf-public-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *) {
+          .bf-public-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]) {
             color: #334155 !important;
+          }
+          .bf-public-themed [class*="bg-black/"][class*="text-zinc-100"]:not([data-keep-colors]),
+          .bf-public-themed [class*="bg-black/"][class*="text-zinc-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="bg-black/"][class*="text-white"]:not([data-keep-colors]) {
+            color: #FFFFFF !important;
+          }
+          .bf-public-themed [class*="text-sky-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-sky-300"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-sky-400"]:not([data-keep-colors]) {
+            color: #0369A1 !important;
+          }
+          .bf-public-themed [class*="text-emerald-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-emerald-300"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-emerald-400"]:not([data-keep-colors]) {
+            color: #047857 !important;
+          }
+          .bf-public-themed [class*="text-amber-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-amber-300"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-amber-400"]:not([data-keep-colors]) {
+            color: #B45309 !important;
+          }
+          .bf-public-themed [class*="text-rose-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-rose-300"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-rose-400"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-red-200"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-red-300"]:not([data-keep-colors]),
+          .bf-public-themed [class*="text-red-400"]:not([data-keep-colors]) {
+            color: #BE123C !important;
           }
           .bf-public-themed [class*="text-zinc-400"]:not([data-keep-colors]):not([data-keep-colors] *) {
             color: #475569 !important;

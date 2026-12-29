@@ -2581,15 +2581,20 @@ export default function App() {
             --tw-ring-color: ${activePal.accentBorder} !important;
           }
           ${activePal.mode === 'light' ? `
-            .fadeos-themed [class*="text-white"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-[#EAB308]"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]) {
+            .fadeos-themed [class*="text-white"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-[#EAB308]"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-black"]) {
               color: #0F172A !important;
             }
-            .fadeos-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *),
-            .fadeos-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            .fadeos-themed [class*="text-zinc-100"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]),
+            .fadeos-themed [class*="text-zinc-200"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]) {
               color: #1E293B !important;
             }
-            .fadeos-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *) {
+            .fadeos-themed [class*="text-zinc-300"]:not([data-keep-colors]):not([data-keep-colors] *):not([class*="bg-black"]) {
               color: #334155 !important;
+            }
+            .fadeos-themed [class*="bg-black/"][class*="text-zinc-100"]:not([data-keep-colors]),
+            .fadeos-themed [class*="bg-black/"][class*="text-zinc-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="bg-black/"][class*="text-white"]:not([data-keep-colors]) {
+              color: #FFFFFF !important;
             }
             .fadeos-themed [class*="text-zinc-400"]:not([data-keep-colors]):not([data-keep-colors] *) {
               color: #475569 !important;
@@ -2621,18 +2626,69 @@ export default function App() {
             .fadeos-themed textarea::placeholder {
               color: #94A3B8 !important;
             }
-            .fadeos-themed [class*="text-emerald-400"]:not([data-keep-colors]),
-            .fadeos-themed [class*="text-emerald-300"]:not([data-keep-colors]) {
+            .fadeos-themed [class*="text-emerald-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-emerald-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-emerald-400"]:not([data-keep-colors]) {
               color: #047857 !important;
             }
+            .fadeos-themed [class*="text-rose-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-rose-300"]:not([data-keep-colors]),
             .fadeos-themed [class*="text-rose-400"]:not([data-keep-colors]),
-            .fadeos-themed [class*="text-red-400"]:not([data-keep-colors]),
-            .fadeos-themed [class*="text-red-300"]:not([data-keep-colors]) {
+            .fadeos-themed [class*="text-red-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-red-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-red-400"]:not([data-keep-colors]) {
               color: #BE123C !important;
             }
+            .fadeos-themed [class*="text-amber-200"]:not([data-keep-colors]),
             .fadeos-themed [class*="text-amber-300"]:not([data-keep-colors]),
             .fadeos-themed [class*="text-amber-400"]:not([data-keep-colors]) {
               color: #B45309 !important;
+            }
+            .fadeos-themed [class*="text-sky-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-sky-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-sky-400"]:not([data-keep-colors]) {
+              color: #0369A1 !important;
+            }
+            .fadeos-themed [class*="text-blue-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-blue-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-blue-400"]:not([data-keep-colors]) {
+              color: #1D4ED8 !important;
+            }
+            .fadeos-themed [class*="text-cyan-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-cyan-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-cyan-400"]:not([data-keep-colors]) {
+              color: #0E7490 !important;
+            }
+            .fadeos-themed [class*="text-teal-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-teal-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-teal-400"]:not([data-keep-colors]) {
+              color: #0F766E !important;
+            }
+            .fadeos-themed [class*="text-pink-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-pink-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-pink-400"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-fuchsia-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-fuchsia-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-fuchsia-400"]:not([data-keep-colors]) {
+              color: #BE185D !important;
+            }
+            .fadeos-themed [class*="text-purple-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-purple-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-purple-400"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-violet-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-violet-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-violet-400"]:not([data-keep-colors]) {
+              color: #6D28D9 !important;
+            }
+            .fadeos-themed [class*="text-indigo-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-indigo-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-indigo-400"]:not([data-keep-colors]) {
+              color: #4338CA !important;
+            }
+            .fadeos-themed [class*="text-orange-200"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-orange-300"]:not([data-keep-colors]),
+            .fadeos-themed [class*="text-orange-400"]:not([data-keep-colors]) {
+              color: #C2410C !important;
             }
           ` : ''}
         `}</style>
