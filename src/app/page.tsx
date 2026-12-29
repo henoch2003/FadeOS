@@ -1170,7 +1170,7 @@ export default function App() {
               const nextActiveId = data.activeTenantId || data.tenants[0].id;
               setActiveTenantId(nextActiveId);
               if (typeof window !== 'undefined' && window.location.pathname === '/') {
-                const activeObj = data.tenants.find((t: Tenant) => t.id === nextActiveId) || data.tenants[0];
+                const activeObj = data.tenants.find((t: { id?: string; slug?: string }) => t.id === nextActiveId) || data.tenants[0];
                 if (activeObj?.slug) {
                   window.history.replaceState(null, '', `/panel/${encodeURIComponent(activeObj.slug)}`);
                 }
